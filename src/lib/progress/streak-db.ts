@@ -13,8 +13,6 @@ import type { StreakState } from "@/lib/xp/streak";
 
 // Every habit is daily until piece 4 brings chosen days and weekly goals.
 export const DAILY: HabitFrequency = { mode: "fixed_days", days: WEEKDAYS };
-// Port and storm days arrive in piece 3.
-const NO_REST: RestCalendar = { portDays: [], stormDays: new Set() };
 
 export type StoredStreak = { id: string; state: StreakState; best: number; evaluatedUntil: string };
 export type StreakSnapshot = { state: StreakState; best: number };
@@ -112,7 +110,12 @@ async function saveEvaluation(streak: StoredStreak, state: StreakState, today: s
 
 type HabitRef = { id: string; created_at: string; activated_at: string };
 
-async function judgeHabit(streak: StoredStreak, habit: HabitRef, today: string): Promise<StoredStreak> {
+async function judgeHabit(
+  streak: StoredStreak,
+  habit: HabitRef,
+  today: string,
+  calendar: RestCalendar,
+): Promise<StoredStreak> {
   if (streak.evaluatedUntil >= today) return streak;
   const createdDay = getDateString(new Date(habit.created_at));
   // Time spent switched off is never held against it.
@@ -135,7 +138,7 @@ async function judgeHabit(streak: StoredStreak, habit: HabitRef, today: string):
       frequencies: [{ effectiveFrom: createdDay, value: DAILY }],
       createdDay,
       completedDays: new Set(logs.map((log) => log.completed_date)),
-      calendar: NO_REST,
+      calendar,
     },
     from,
     today,
@@ -147,12 +150,18 @@ export async function habitStreakAsOf(
   playerId: string,
   habit: HabitRef,
   today: string,
+  calendar: RestCalendar,
 ): Promise<StoredStreak> {
   const row = await findRow(playerId, habit.id);
-  return row ? judgeHabit(fromRow(row), habit, today) : createRow(playerId, habit.id, today);
+  return row ? judgeHabit(fromRow(row), habit, today, calendar) : createRow(playerId, habit.id, today);
 }
 
-async function judgeMission(playerId: string, streak: StoredStreak, today: string): Promise<StoredStreak> {
+async function judgeMission(
+  playerId: string,
+  streak: StoredStreak,
+  today: string,
+  calendar: RestCalendar,
+): Promise<StoredStreak> {
   if (streak.evaluatedUntil >= today) return streak;
   const from = streak.evaluatedUntil;
   const supabase = await createClient();
@@ -179,7 +188,7 @@ async function judgeMission(playerId: string, streak: StoredStreak, today: strin
     streak.state,
     {
       missionDays: new Set(entries.map((entry) => entry.day)),
-      calendar: NO_REST,
+      calendar,
       hasActiveGoalsOn: (day) =>
         spans.some((goal) => goal.from <= day && (goal.open || (goal.closedOn !== null && goal.closedOn > day))),
     },
@@ -189,9 +198,13 @@ async function judgeMission(playerId: string, streak: StoredStreak, today: strin
   return saveEvaluation(streak, state, today);
 }
 
-export async function missionStreakAsOf(playerId: string, today: string): Promise<StoredStreak> {
+export async function missionStreakAsOf(
+  playerId: string,
+  today: string,
+  calendar: RestCalendar,
+): Promise<StoredStreak> {
   const row = await findRow(playerId, null);
-  return row ? judgeMission(playerId, fromRow(row), today) : createRow(playerId, null, today);
+  return row ? judgeMission(playerId, fromRow(row), today, calendar) : createRow(playerId, null, today);
 }
 
 // Every streak, judged up to today, for showing on screen. Habits with no row
@@ -199,9 +212,11 @@ export async function missionStreakAsOf(playerId: string, today: string): Promis
 export async function refreshStreaks(
   playerId: string,
   today: string,
+  restCalendar: PromiseLike<RestCalendar>,
 ): Promise<{ mission: StoredStreak | null; habits: Map<string, StoredStreak> }> {
   const supabase = await createClient();
-  const [{ data: rows }, { data: habits }] = await Promise.all([
+  const [calendar, { data: rows }, { data: habits }] = await Promise.all([
+    restCalendar,
     supabase.from("xp_streaks").select(COLUMNS).eq("player_id", playerId),
     supabase
       .from("tasks")
@@ -215,14 +230,14 @@ export async function refreshStreaks(
   await Promise.all(
     ((rows ?? []) as Row[]).map(async (row) => {
       if (row.task_id === null) {
-        mission = await judgeMission(playerId, fromRow(row), today);
+        mission = await judgeMission(playerId, fromRow(row), today, calendar);
         return;
       }
       const habit = habitById.get(row.task_id);
       if (!habit) return;
       const streak = fromRow(row);
       // A switched-off habit keeps its streak as it was.
-      byHabit.set(row.task_id, habit.is_active ? await judgeHabit(streak, habit, today) : streak);
+      byHabit.set(row.task_id, habit.is_active ? await judgeHabit(streak, habit, today, calendar) : streak);
     }),
   );
   return { mission, habits: byHabit };

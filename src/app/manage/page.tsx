@@ -7,7 +7,9 @@ import { DeadlinePanel } from "@/components/manage/DeadlinePanel";
 import { EventForm } from "@/components/manage/EventForm";
 import { EventRow, type ManageEvent } from "@/components/manage/EventRow";
 import { EventsProvider } from "@/components/manage/EventsContext";
+import { PortDaysSection } from "@/components/manage/PortDaysSection";
 import { activateScheduledTasks } from "@/lib/scheduled-activation-service";
+import { getPortHistory } from "@/lib/progress/rest-db";
 import { getTodayDateString } from "@/lib/today";
 import { TIER_LABELS } from "@/lib/task-tiers";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -34,6 +36,7 @@ export default async function ManagePage() {
     { data: milestoneRows },
     { data: allMilestoneRows },
     { data: eventRows },
+    portHistory,
   ] = await Promise.all([
     activateScheduledTasks(player.id, getTodayDateString()),
     supabase.from("areas").select("id, name").order("name"),
@@ -61,6 +64,7 @@ export default async function ManagePage() {
       .eq("player_id", player.id)
       .order("event_date")
       .order("start_time"),
+    getPortHistory(player.id),
   ]);
 
   const milestoneOptions = (milestoneRows ?? []).map((m) => ({
@@ -207,6 +211,8 @@ export default async function ManagePage() {
 
         <TaskForm playerId={player.id} areas={areas ?? []} milestoneOptions={milestoneOptions} />
       </section>
+
+      <PortDaysSection playerId={player.id} history={portHistory} today={getTodayDateString()} />
     </main>
     </EventsProvider>
   );

@@ -6,6 +6,11 @@ import { refreshStreaks } from "@/lib/progress/streak-db";
 import { getEntriesOn, getTotalXp } from "@/lib/progress/ledger-db";
 import { buildRingItems } from "@/lib/progress/ring-items";
 import { areaRings, dailyRing } from "@/lib/xp/rings";
+import { dayKind, shouldSuggestLighterLoad } from "@/lib/xp/rest-days";
+import { addDays } from "@/lib/xp/dates";
+import { STORM_PROMPT_WINDOW_DAYS, STORM_SHIFT_DAYS } from "@/lib/xp/constants";
+import { getRestCalendar } from "@/lib/progress/rest-db";
+import { RestDayPanel } from "@/components/RestDayPanel";
 import { ACTION_SOURCES } from "@/lib/xp/ledger";
 import { graceNoticeActive } from "@/lib/xp/streak";
 import { getMonthlyCompletedDatesByTask } from "@/lib/habit-stats-service";
@@ -48,6 +53,8 @@ export default async function TodayPage() {
   // that day arrives (before the tasks are read), and streaks are judged up to
   // yesterday.
   await activateScheduledTasks(player.id, today);
+  // Port and storm days: the streaks need them, and so does the screen.
+  const restCalendar = getRestCalendar(player.id);
 
   const [
     { data: tasks },
@@ -61,6 +68,7 @@ export default async function TodayPage() {
     totalXp,
     entriesToday,
     { data: blocksDatedToday },
+    calendar,
   ] = await Promise.all([
     supabase
       .from("tasks")
@@ -97,12 +105,20 @@ export default async function TodayPage() {
     // The structure behind the Missions: Goal (project) -> Milestone.
     supabase.from("milestones").select("id, title, goal_id, order_index"),
     supabase.from("goals").select("id, title, area_id"),
-    refreshStreaks(player.id, today),
+    refreshStreaks(player.id, today, restCalendar),
     getTotalXp(player.id),
     getEntriesOn(player.id, today),
     // For the area rings: every block dated today, used or skipped.
     supabase.from("time_blocks").select("task_id").eq("player_id", player.id).eq("block_date", today),
+    restCalendar,
   ]);
+
+  const kindToday = dayKind(today, calendar);
+  const restDay = kindToday !== "normal";
+  const stormSince = addDays(today, -(STORM_PROMPT_WINDOW_DAYS - 1));
+  const recentStorms = shouldSuggestLighterLoad(calendar.stormDays, today)
+    ? [...calendar.stormDays].filter((d) => d >= stormSince && d <= today).length
+    : null;
 
   const areaNameById = new Map((areas ?? []).map((a) => [a.id, a.name as string]));
   const tasksWithArea = (tasks ?? []).map((t) => ({
@@ -126,6 +142,7 @@ export default async function TodayPage() {
     (areas ?? []).map((a) => a.id as string),
     buildRingItems({
       today,
+      kind: kindToday,
       tasks: tasks ?? [],
       blockTaskIds: new Set((blocksDatedToday ?? []).map((b) => b.task_id as string)),
       events: events ?? [],
@@ -358,8 +375,23 @@ export default async function TodayPage() {
 
           <div className="h-px bg-foreground/10" />
 
-          <LevelProgress level={level} totalXp={totalXp} missionStreak={streaks.mission?.state ?? null} />
+          <LevelProgress
+            level={level}
+            totalXp={totalXp}
+            missionStreak={streaks.mission?.state ?? null}
+            restDay={restDay}
+          />
         </div>
+
+        <RestDayPanel
+          playerId={player.id}
+          today={today}
+          lastShiftedDay={addDays(today, STORM_SHIFT_DAYS - 1)}
+          isPortDay={kindToday === "port"}
+          isStormDay={calendar.stormDays.has(today)}
+          needsPortDays={calendar.portDays.length === 0}
+          recentStorms={recentStorms}
+        />
       </div>
 
       <AgendaSection events={agenda} playerId={player.id} today={today} nowTime={nowTime} />
@@ -369,7 +401,7 @@ export default async function TodayPage() {
         <div className="w-full max-w-md flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
             <SectionHeading className="text-xs font-semibold uppercase tracking-wide text-foreground/45">
-              Habit Streaks
+              {restDay ? "Habit Streaks · optional today" : "Habit Streaks"}
             </SectionHeading>
             <Link href="/habit-stats" className="link-hover text-xs text-foreground/45">
               Habit Stats →
@@ -393,6 +425,7 @@ export default async function TodayPage() {
                   streak={streak?.state.count ?? 0}
                   best={streak?.best ?? 0}
                   missedLast={streak ? graceNoticeActive(streak.state) : false}
+                  optional={restDay}
                   completed={completedIds.has(habit.id)}
                   playerId={player.id}
                   today={today}

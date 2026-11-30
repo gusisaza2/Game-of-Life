@@ -18,6 +18,7 @@ import {
 } from "../../src/lib/xp/mission-streak.ts";
 import {
   isValidPortDays,
+  portDaysEffectiveFrom,
   shouldSuggestLighterLoad,
   stormShifts,
 } from "../../src/lib/xp/rest-days.ts";
@@ -137,20 +138,54 @@ test("reopening a goal removes its +150", () => {
 // --- Spec section 13: storm ---
 
 test("a mission due today moves to tomorrow when the day becomes a storm", () => {
-  const shifts = stormShifts(
+  const plan = stormShifts(
     [
       { id: "today", type: "mission", dueDate: MONDAY, completed: false },
       { id: "overdue", type: "mission", dueDate: "2026-11-20", completed: false },
       { id: "done", type: "chore", dueDate: MONDAY, completed: true },
       { id: "undated", type: "chore", dueDate: null, completed: false },
-      { id: "later", type: "chore", dueDate: "2026-12-10", completed: false },
     ],
     MONDAY,
   );
-  assert.deepEqual(shifts, [
-    { id: "today", from: MONDAY, to: TUESDAY },
-    { id: "later", from: "2026-12-10", to: "2026-12-11" },
-  ]);
+  assert.deepEqual(plan, { shifts: [{ id: "today", from: MONDAY, to: TUESDAY }], atCap: [] });
+});
+
+test("14: only today and the six days after move", () => {
+  const due = (id: string, dueDate: string) => ({ id, type: "chore" as const, dueDate, completed: false });
+  const plan = stormShifts(
+    [due("sunday", "2026-12-06"), due("nextWeek", "2026-12-07"), due("january", "2027-01-15")],
+    MONDAY,
+  );
+  assert.deepEqual(plan.shifts, [{ id: "sunday", from: "2026-12-06", to: "2026-12-07" }]);
+});
+
+test("15: a preparation that would reach its event's day waits for the player", () => {
+  const prep = (id: string, dueDate: string, eventDay: string) => ({
+    id,
+    type: "mission" as const,
+    dueDate,
+    completed: false,
+    eventDay,
+  });
+  const plan = stormShifts(
+    [
+      prep("room", MONDAY, "2026-12-02"),
+      prep("dayBefore", TUESDAY, "2026-12-02"),
+      prep("eventToday", MONDAY, MONDAY),
+      prep("pastEvent", MONDAY, "2026-11-20"),
+    ],
+    MONDAY,
+  );
+  assert.deepEqual(plan.shifts.map((s) => s.id), ["room", "pastEvent"]);
+  assert.deepEqual(plan.atCap.map((s) => s.id), ["dayBefore", "eventToday"]);
+});
+
+test("18: the first port days count from today, later changes from Monday", () => {
+  const wednesday = "2026-12-02";
+  assert.equal(portDaysEffectiveFrom([], wednesday), wednesday);
+  const chosen = [{ effectiveFrom: wednesday, value: ["thursday" as const] }];
+  assert.equal(portDaysEffectiveFrom(chosen, wednesday), "2026-12-07");
+  assert.equal(portDaysEffectiveFrom(chosen, "2026-12-07"), "2026-12-14");
 });
 
 test("XP earned before marking a storm stays in the ledger", () => {

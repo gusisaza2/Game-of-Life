@@ -79,7 +79,7 @@ Campos que debes enviar:
 
 ## 6. Qué NUNCA debes tocar
 
-- Las tablas `players`, `xp_ledger`, `xp_streaks`, `task_logs`, `daily_good_days`, `area_capacities` y `areas`.
+- Las tablas `players`, `xp_ledger`, `xp_streaks`, `port_day_settings`, `storm_days`, `task_logs`, `daily_good_days`, `area_capacities` y `areas`. Los días de puerto y de tormenta se manejan solo desde la app.
 - La columna `closed_on` de `goals`.
 - Las tareas del sistema (por ejemplo el hábito «Planned tomorrow»).
 - **No borres nada.** Esta app no tiene autenticación y tu acceso puede borrar cualquier tabla. Si algo está mal, díselo a Gus para que lo corrija él.

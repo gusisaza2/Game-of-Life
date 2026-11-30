@@ -1,5 +1,4 @@
-// XP system v2 -- docs/xp_system_v2.md section 3. Nothing in the app uses
-// this folder yet: the cutover from v1 is a separate step.
+// XP system v2 -- docs/xp_system_v2.md section 3.
 
 export const TZ = "America/Bogota";
 
@@ -29,6 +28,8 @@ export const HITO_CLOSE_RATE = 0.1;
 export const GOAL_CLOSE_RATE = 0.15;
 export const CLOSE_BONUS_ROUND = 5;
 
+// A storm moves what is due today and in the days right after (D14).
+export const STORM_SHIFT_DAYS = 7; // today included
 export const OVERLOAD_PLAN_WARNING = 1.3; // x expected day of the current level
 export const OVERLOAD_DAY_STATE = 1.5; // x expected day of the current level
 export const OVERLOAD_PATTERN_DAYS = 3; // days above 150% in one week

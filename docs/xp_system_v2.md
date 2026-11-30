@@ -209,6 +209,7 @@ T(n)  = XP(1) + XP(2) + … + XP(n)               // XP total acumulado para alc
 ### 6.1 Días de puerto (descanso planeado)
 
 - Configuración del jugador: **1 o 2 días de la semana fijos** (ej. `['monday', 'tuesday']`). Se pide en el onboarding.
+- **La primera elección vale desde el mismo día**; lo ya completado ese día se queda. **(D18)**
 - **Cambiarlos aplica desde el lunes siguiente** (guardar `effective_from`).
 - Efecto: en todas las rachas, ese día **se salta** (no suma ni cuenta como fallo).
 - Lo que se complete un día de puerto da su XP normal.
@@ -219,10 +220,13 @@ T(n)  = XP(1) + XP(2) + … + XP(n)               // XP total acumulado para alc
 ### 6.2 Días de tormenta (imprevisto)
 
 - Se marca **solo para el día actual**, en cualquier momento del día. **Sin límite de cantidad.**
-- Se puede desmarcar el mismo día (revierte todos sus efectos).
+- Se puede desmarcar el mismo día (revierte todos sus efectos). Las fechas y bloques vuelven **solo si siguen donde los dejó la tormenta**: un cambio hecho a mano se respeta. Lo completado durante la tormenta pasa a contar como en un día normal. **(D16)**
 - Efectos:
   1. Todas las rachas se **congelan** ese día (no suma ni cuenta como fallo).
-  2. Las fechas límite de **misiones y chores abiertos** con fecha límite ≥ hoy se **corren +1 día**.
+  2. Las fechas límite de **misiones y chores activos sin terminar** que vencen **entre hoy y 6 días después** se **corren +1 día**. Las fechas posteriores no se tocan. **(D14)**
+     - Una preparación de evento que quedaría el día del evento o después **no se mueve sola**: la app pregunta, una por una. Sin respuesta, se queda. **(D15)**
+     - Los **bloques de trabajo de hoy** aparecen en la misma ventana: para cada uno, moverlo (a un horario libre que no sea día de puerto) o dejarlo. Sin respuesta, se queda. **(D19)**
+     - Lo creado después de marcar la tormenta conserva su fecha. **(D17)**
   3. Los hábitos de ese día dejan de estar pendientes.
   4. **No da ni quita XP.** El XP ya ganado ese día se conserva.
 - Lo que se complete en un día de tormenta no sube el contador, pero su XP **sí** suma al próximo bono. **(D2)**
@@ -501,11 +505,15 @@ Resueltas por Gus antes de programar.
 | D11 | Rachas | Las de hábitos diarios y la de misiones arrancan con la pieza 2. |
 | D12 | Anillos | "Didn't happen" y "Skip" quedan sin cumplir; cancelar y mover salen del plan. |
 | D13 | Eventos | Siguen las reglas de deshacer y borrar de las tareas. |
+| D14 | Tormenta: alcance | Solo se corren las fechas de hoy y los 6 días siguientes (30 nov 2026). |
+| D15 | Tormenta y preparaciones | En el tope (día del evento) la app pregunta, tarea por tarea. |
+| D16 | Desmarcar | Se respetan las fechas cambiadas a mano. |
+| D17 | Creadas en tormenta | Conservan su fecha. |
+| D18 | Primeros días de puerto | Valen desde el mismo día. |
+| D19 | Bloques en tormenta | La app pregunta: mover o dejar. |
 
 ### Pendiente de decidir, en su pieza
 
-- Tormenta: qué pasa con las fechas muy lejanas, al desmarcarla y con tareas creadas después.
-- Primera elección de días de puerto: si vale de inmediato o desde el lunes.
 - Hábito de N veces por semana puesto en un día de puerto: si entra en los anillos (el motor hoy lo deja fuera, como dice la 6.1).
 - Deshacer dentro de un hito o goal cerrado.
 - Cierre de hitos: hoy la app no tiene botón para cerrar uno.

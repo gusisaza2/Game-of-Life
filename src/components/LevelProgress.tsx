@@ -9,10 +9,12 @@ export function LevelProgress({
   level,
   totalXp,
   missionStreak,
+  restDay,
 }: {
   level: number;
   totalXp: number;
   missionStreak: StreakState | null;
+  restDay: boolean; // nothing is at stake on a port or storm day
 }) {
   const progress = levelProgress(level, totalXp);
   const caption =
@@ -45,7 +47,7 @@ export function LevelProgress({
           Progress streak: {missionStreak.count} {missionStreak.count === 1 ? "day" : "days"} with a Misión
         </p>
       )}
-      {missionStreak && graceNoticeActive(missionStreak) && (
+      {!restDay && missionStreak && graceNoticeActive(missionStreak) && (
         <p className="text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
           Tu racha de avance de {missionStreak.count} días te espera: una misión pequeña basta.
         </p>

@@ -18,6 +18,7 @@ export function HabitStreakCard({
   streak,
   best,
   missedLast,
+  optional,
   completed,
   playerId,
   today,
@@ -31,6 +32,8 @@ export function HabitStreakCard({
   best: number;
   // The last day judged was missed: one more drops the streak.
   missedLast: boolean;
+  // A port or storm day: nothing is expected, and nothing can drop.
+  optional: boolean;
   completed: boolean;
   playerId: string;
   today: string;
@@ -55,7 +58,9 @@ export function HabitStreakCard({
         aria-pressed={displayCompleted}
         aria-label={displayCompleted ? `Mark ${title} incomplete` : `Mark ${title} complete`}
         style={{ color }}
-        className="flex w-full items-center gap-3 rounded-xl border border-foreground/20 bg-surface p-3 text-left transition-colors hover:bg-surface-hover disabled:opacity-70"
+        className={`flex w-full items-center gap-3 rounded-xl border border-foreground/20 bg-surface p-3 text-left transition-colors hover:bg-surface-hover disabled:opacity-70 ${
+          optional ? "border-dashed" : ""
+        }`}
       >
         <div className="relative shrink-0">
           <HabitStreakRing streak={streak} goal={next ?? streak} color={color} />
@@ -86,9 +91,12 @@ export function HabitStreakCard({
             {monthlyCompleted}/{monthlyDaysActive} this month
           </span>
           {next && <span className="text-xs text-foreground/40">next step: {next} days</span>}
-          {missedLast && !displayCompleted && (
+          {optional && !displayCompleted && (
+            <span className="text-xs text-foreground/55">Optional today</span>
+          )}
+          {!optional && missedLast && !displayCompleted && (
             <span className="text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
-              Missed yesterday. Miss today and it drops to {previousMilestone(streak)}.
+              Missed your last day. Miss today and it drops to {previousMilestone(streak)}.
             </span>
           )}
         </div>

@@ -4,6 +4,7 @@ import { getDateString, getTodayDateString } from "@/lib/today";
 import { getAllCompletedDatesByTask } from "@/lib/habit-stats-service";
 import { statsForMonth } from "@/lib/habit-stats";
 import { refreshStreaks } from "@/lib/progress/streak-db";
+import { getRestCalendar } from "@/lib/progress/rest-db";
 import { HabitStatsView } from "@/components/HabitStatsView";
 
 export default async function HabitStatsPage() {
@@ -34,7 +35,7 @@ export default async function HabitStatsPage() {
   const taskIds = (habits ?? []).map((h) => h.id);
   const [datesByHabit, streaks] = await Promise.all([
     getAllCompletedDatesByTask(player.id, taskIds),
-    refreshStreaks(player.id, today),
+    refreshStreaks(player.id, today, getRestCalendar(player.id)),
   ]);
 
   const habitStats = (habits ?? []).map((habit) => {

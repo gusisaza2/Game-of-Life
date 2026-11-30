@@ -48,6 +48,7 @@ export function proposeMoves({
   now,
   loadFor,
   horizonDays = RESCHEDULE_HORIZON_DAYS,
+  skipDay,
 }: {
   // The blocks to move, in the order they should be placed.
   blocks: MovableBlock[];
@@ -58,6 +59,8 @@ export function proposeMoves({
   now: string;
   loadFor: (date: string) => DayLoad;
   horizonDays?: number;
+  // Days nothing should be moved onto (rest days).
+  skipDay?: (date: string) => boolean;
 }): ProposedMove[] {
   // What this run has already put on each day, so two moved blocks never
   // land on top of each other.
@@ -69,7 +72,7 @@ export function proposeMoves({
 
     for (let offset = 0; offset <= horizonDays; offset++) {
       const date = shiftDate(block.date, offset);
-      if (date < today) continue;
+      if (date < today || skipDay?.(date)) continue;
 
       const load = loadFor(date);
       const extra = added.get(date) ?? { slots: [], minutes: 0 };

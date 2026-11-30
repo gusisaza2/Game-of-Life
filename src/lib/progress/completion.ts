@@ -7,8 +7,10 @@ import { completeHabit } from "@/lib/xp/habit-streak";
 import { nextPlayerLevel } from "@/lib/xp/levels";
 import { completeMission, replayMissionDay } from "@/lib/xp/mission-streak";
 import type { MilestoneBonus } from "@/lib/xp/streak";
+import { dayKind } from "@/lib/xp/rest-days";
 import type { DayKind } from "@/lib/xp/rest-days";
 import { getTotalXp } from "@/lib/progress/ledger-db";
+import { getRestCalendar } from "@/lib/progress/rest-db";
 import {
   DAILY,
   habitStreakAsOf,
@@ -88,27 +90,28 @@ export async function completeTask(
   today: string,
 ): Promise<XpResult | null> {
   const supabase = await createClient();
-  const [{ data: task }, { data: logged }] = await Promise.all([
+  const [{ data: task }, { data: logged }, calendar] = await Promise.all([
     supabase
       .from("tasks")
       .select("id, tier, area_id, difficulty, created_at, reactivated_on, activated_at, due_date, done_date")
       .eq("id", taskId)
       .single(),
     supabase.from("task_logs").select("id").eq("task_id", taskId).eq("completed_date", today).limit(1),
+    getRestCalendar(playerId),
   ]);
   if (!task || (logged && logged.length > 0)) return null;
   if (task.done_date && task.done_date < today) return null;
 
   const source = sourceForTier(task.tier);
   const xp = taskXp(task, today);
-  const dayKind: DayKind = "normal"; // port and storm days arrive in piece 3
+  const kind = dayKind(today, calendar);
 
   // Older misses land first, so the streak is up to date before adding to it.
   const streak =
     source === "habit"
-      ? await habitStreakAsOf(playerId, task, today)
+      ? await habitStreakAsOf(playerId, task, today, calendar)
       : source === "mission"
-        ? await missionStreakAsOf(playerId, today)
+        ? await missionStreakAsOf(playerId, today, calendar)
         : null;
 
   // The ledger goes first: its unique index is what stops a double payment
@@ -123,7 +126,7 @@ export async function completeTask(
       area_id: task.area_id,
       task_id: taskId,
       habit_id: source === "habit" ? taskId : null,
-      day_kind: dayKind,
+      day_kind: kind,
       streak_before: streak ? snapshotOf(streak) : null,
     })
     .select("id")
@@ -139,7 +142,7 @@ export async function completeTask(
         createdDay: getDateString(new Date(task.created_at)),
         day: today,
         xp,
-        kind: dayKind,
+        kind,
         completedDaysBefore: [],
       });
     } else {
@@ -154,7 +157,7 @@ export async function completeTask(
         .limit(1);
       step = completeMission(streak.state, {
         xp,
-        kind: dayKind,
+        kind,
         dayAlreadyCounted: (earlier?.length ?? 0) > 0,
       });
     }
@@ -215,59 +218,137 @@ export async function undoTask(playerId: string, taskId: string, today: string):
   await supabase.from("tasks").update({ done_date: null }).eq("id", taskId).eq("done_date", today);
 }
 
-// Other missions of the day may still count it, and may now be the one that
-// pays: rebuild the day without this one.
-async function undoMission(playerId: string, entryId: string, today: string) {
+type MissionRow = { id: string; amount: number; day_kind: string | null; streak_before: unknown };
+
+async function missionRowsOn(playerId: string, day: string): Promise<MissionRow[]> {
   const supabase = await createClient();
-  const { data: rows } = await supabase
+  const { data } = await supabase
     .from("xp_ledger")
     .select("id, amount, day_kind, streak_before")
     .eq("player_id", playerId)
     .eq("source", "mission")
-    .eq("day", today)
+    .eq("day", day)
     .order("created_at")
     .order("id");
-  const day = rows ?? [];
-  const before = day[0]?.streak_before as StreakSnapshot | undefined;
+  return data ?? [];
+}
 
-  await supabase
-    .from("xp_ledger")
-    .delete()
-    .eq("source", "mission_streak")
-    .in(
-      "parent_entry_id",
-      day.map((row) => row.id),
-    );
-  await supabase.from("xp_ledger").delete().eq("id", entryId);
-  if (!before) return;
-
-  const remaining = day.filter((row) => row.id !== entryId);
+// Counts the day's missions again, starting from the streak the day began
+// with: replaces its bonuses and returns them.
+async function replayMissions(
+  playerId: string,
+  day: string,
+  before: StreakSnapshot,
+  rows: MissionRow[],
+): Promise<NonNullable<XpResult["streakBonus"]>[]> {
+  const supabase = await createClient();
+  if (rows.length > 0) {
+    await supabase
+      .from("xp_ledger")
+      .delete()
+      .eq("source", "mission_streak")
+      .in(
+        "parent_entry_id",
+        rows.map((row) => row.id),
+      );
+  }
   const replay = replayMissionDay(
     before.state,
-    remaining.map((row) => ({
-      id: row.id as string,
-      xp: row.amount as number,
+    rows.map((row) => ({
+      id: row.id,
+      xp: row.amount,
       kind: (row.day_kind ?? "normal") as DayKind,
     })),
   );
   for (const { completion, bonus } of replay.bonuses) {
-    await insertBonus({
-      playerId,
-      kind: "mission",
-      day: today,
-      habitId: null,
-      bonus,
-      parentId: completion.id,
-    });
+    await insertBonus({ playerId, kind: "mission", day, habitId: null, bonus, parentId: completion.id });
   }
   // Whoever is first now carries the state the day started with.
-  if (remaining[0]) {
-    await supabase.from("xp_ledger").update({ streak_before: before }).eq("id", remaining[0].id);
+  if (rows[0]) {
+    await supabase.from("xp_ledger").update({ streak_before: before }).eq("id", rows[0].id);
   }
   await restoreStreak(playerId, null, {
     state: replay.state,
     best: Math.max(before.best, replay.state.count),
   });
+  return replay.bonuses.map(({ bonus }) => ({ kind: "mission" as const, ...bonus }));
+}
+
+// Other missions of the day may still count it, and may now be the one that
+// pays: rebuild the day without this one.
+async function undoMission(playerId: string, entryId: string, today: string) {
+  const supabase = await createClient();
+  const day = await missionRowsOn(playerId, today);
+  const before = day[0]?.streak_before as StreakSnapshot | undefined;
+
+  // Its bonus, if any, is deleted with it.
+  await supabase.from("xp_ledger").delete().eq("id", entryId);
+  if (!before) return;
+  await replayMissions(
+    playerId,
+    today,
+    before,
+    day.filter((row) => row.id !== entryId),
+  );
+}
+
+export type Recount = {
+  bonuses: NonNullable<XpResult["streakBonus"]>[];
+  levelUp: number | null;
+};
+
+// A storm that gets unmarked never happened: what was done under it counts as
+// on any normal day.
+export async function recountStormCompletions(playerId: string, today: string): Promise<Recount> {
+  const supabase = await createClient();
+  // Claiming the entries first means two requests can't count them twice.
+  const { data } = await supabase
+    .from("xp_ledger")
+    .update({ day_kind: "normal" })
+    .eq("player_id", playerId)
+    .eq("day", today)
+    .eq("day_kind", "storm")
+    .select("id, source, amount, task_id, streak_before");
+  const claimed = data ?? [];
+  const bonuses: Recount["bonuses"] = [];
+
+  for (const entry of claimed) {
+    if (entry.source !== "habit" || !entry.task_id || !entry.streak_before) continue;
+    const { data: habit } = await supabase.from("tasks").select("created_at").eq("id", entry.task_id).single();
+    if (!habit) continue;
+    const before = entry.streak_before as StreakSnapshot;
+    const step = completeHabit(before.state, {
+      frequency: DAILY,
+      createdDay: getDateString(new Date(habit.created_at)),
+      day: today,
+      xp: entry.amount,
+      kind: "normal",
+      completedDaysBefore: [],
+    });
+    await restoreStreak(playerId, entry.task_id, {
+      state: step.state,
+      best: Math.max(before.best, step.state.count),
+    });
+    if (step.bonus) {
+      await insertBonus({
+        playerId,
+        kind: "habit",
+        day: today,
+        habitId: entry.task_id,
+        bonus: step.bonus,
+        parentId: entry.id,
+      });
+      bonuses.push({ kind: "habit", ...step.bonus });
+    }
+  }
+
+  if (claimed.some((entry) => entry.source === "mission")) {
+    const rows = await missionRowsOn(playerId, today);
+    const before = rows[0]?.streak_before as StreakSnapshot | undefined;
+    if (before) bonuses.push(...(await replayMissions(playerId, today, before, rows)));
+  }
+
+  return { bonuses, levelUp: await raiseLevel(playerId) };
 }
 
 // An event marked "happened".

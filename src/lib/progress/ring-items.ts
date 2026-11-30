@@ -1,9 +1,11 @@
 // What counts toward each area ring today: the plan as it stands right now,
 // and what was actually earned.
 import { actionXp } from "@/lib/xp/action-xp";
-import { isTaskPlannedOn } from "@/lib/xp/rings";
+import { isHabitPlannedOn, isTaskPlannedOn } from "@/lib/xp/rings";
 import type { RingItem } from "@/lib/xp/rings";
+import type { DayKind } from "@/lib/xp/rest-days";
 import { taskXp } from "@/lib/progress/completion";
+import { DAILY } from "@/lib/progress/streak-db";
 import type { TodayEntry } from "@/lib/progress/ledger-db";
 
 type RingTask = {
@@ -21,12 +23,13 @@ type RingEvent = { id: string; area_id: string; event_date: string; status: stri
 
 export function buildRingItems(input: {
   today: string;
+  kind: DayKind; // habits are not part of a rest day's plan
   tasks: readonly RingTask[]; // active ones
   blockTaskIds: ReadonlySet<string>; // tasks with a work block dated today, skipped or not
   events: readonly RingEvent[];
   entries: readonly TodayEntry[]; // today's ledger
 }): RingItem[] {
-  const { today, tasks, blockTaskIds, events, entries } = input;
+  const { today, kind, tasks, blockTaskIds, events, entries } = input;
   const paidByTask = new Map<string, number>();
   const paidByEvent = new Map<string, number>();
   for (const entry of entries) {
@@ -42,11 +45,12 @@ export function buildRingItems(input: {
     // Finished on an earlier day: no longer part of any day's plan.
     if (task.done_date && task.done_date < today) continue;
     const planned =
-      task.tier === "habit" ||
-      isTaskPlannedOn(
-        { dueDate: task.due_date, blockDays: blockTaskIds.has(task.id) ? [today] : [] },
-        today,
-      );
+      task.tier === "habit"
+        ? isHabitPlannedOn(DAILY, today, kind)
+        : isTaskPlannedOn(
+            { dueDate: task.due_date, blockDays: blockTaskIds.has(task.id) ? [today] : [] },
+            today,
+          );
     if (!planned) continue;
     plannedTasks.add(task.id);
     items.push({
