@@ -16,6 +16,7 @@ type Task = {
   tier: string;
   area_id: string;
   recurrence: string;
+  difficulty?: string;
   is_active: boolean;
   milestone_id: string | null;
   scheduled_activation_date: string | null;

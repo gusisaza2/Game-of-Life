@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { getTodayDateString, getTomorrowDateString } from "@/lib/today";
 import { isValidDateString, shiftDate } from "@/lib/deadline";
-import { TIER_XP_MULTIPLIER, perAreaDailyXpCeiling } from "@/lib/leveling";
+import { taskXp } from "@/lib/progress/completion";
 import { durationMinutes } from "@/lib/time-blocks";
 import { PlanView, type PlanTask, type TimelineItem } from "@/components/PlanView";
 
@@ -18,6 +18,9 @@ type TaskRow = {
   due_date: string | null;
   done_date: string | null;
   is_active: boolean;
+  difficulty: string | null;
+  created_at: string;
+  reactivated_on: string | null;
   // Many-to-one embeds come back as objects, but supabase-js (no generated
   // types) infers arrays.
   milestones: { title: string; goals: { title: string } | null } | null;
@@ -50,7 +53,7 @@ export default async function PlanPage({
       ? dateParam
       : tomorrow;
 
-  const { data: player } = await supabase.from("players").select("id, current_level").single();
+  const { data: player } = await supabase.from("players").select("id").single();
   if (!player) {
     return (
       <main className="flex-1 flex items-center justify-center p-8">
@@ -64,11 +67,11 @@ export default async function PlanPage({
       supabase
         .from("tasks")
         .select(
-          "id, title, tier, area_id, due_date, done_date, is_active, milestones(title, goals(title))",
+          "id, title, tier, area_id, due_date, done_date, is_active, difficulty, created_at, reactivated_on, milestones(title, goals(title))",
         )
         .eq("player_id", player.id)
         .neq("tier", "habit"),
-      supabase.from("areas").select("id, name, is_foundation"),
+      supabase.from("areas").select("id, name"),
       supabase
         .from("events")
         .select("id, title, start_time, end_time, location, status")
@@ -141,8 +144,8 @@ export default async function PlanPage({
         dueDate: t.due_date,
         goalTitle: t.milestones?.goals?.title ?? null,
         milestoneTitle: t.milestones?.title ?? null,
-        xp: TIER_XP_MULTIPLIER[t.tier as keyof typeof TIER_XP_MULTIPLIER] ?? 0,
-        areaDailyCap: Math.round(perAreaDailyXpCeiling(player.current_level, area?.is_foundation ?? false) * 10) / 10,
+        xp: taskXp(t, date),
+        difficulty: t.tier === "main_task" ? t.difficulty : null,
         investedMinutes: investedByTask.get(t.id) ?? 0,
         blocks: (blocksByTask.get(t.id) ?? []).map((b) => ({
           id: b.id,

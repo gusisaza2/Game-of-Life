@@ -45,7 +45,7 @@ export default async function ManagePage() {
     supabase
       .from("tasks")
       .select(
-        "id, title, tier, area_id, recurrence, is_active, milestone_id, scheduled_activation_date, due_date, done_date, event_id, priority",
+        "id, title, tier, area_id, recurrence, difficulty, is_active, milestone_id, scheduled_activation_date, due_date, done_date, event_id, priority",
       )
       .eq("player_id", player.id)
       .order("title"),
@@ -57,7 +57,7 @@ export default async function ManagePage() {
     supabase.from("milestones").select("id, title, goals(title)"),
     supabase
       .from("events")
-      .select("id, title, area_id, milestone_id, event_date, start_time, end_time, location, status")
+      .select("id, title, area_id, milestone_id, event_date, start_time, end_time, location, status, resolved_on")
       .eq("player_id", player.id)
       .order("event_date")
       .order("start_time"),

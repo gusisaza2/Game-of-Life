@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { createGoal, createMilestone, createTask } from "@/app/manage/actions";
 import { needsDeadline } from "@/lib/deadline";
 import { DeadlineInput } from "./DeadlineInput";
+import { DifficultySelect } from "./DifficultySelect";
 import { areaColor } from "@/lib/area-colors";
 import { AreaIcon } from "@/components/AreaIcon";
 import { TIER_LABELS } from "@/lib/task-tiers";
@@ -14,8 +15,8 @@ type Step = "goal" | "milestones" | "tasks";
 
 const STEPS: Step[] = ["goal", "milestones", "tasks"];
 
-// Progress dots reuse the same accent-fill-on-track language as the Good
-// Days / Nivel bars (LevelProgress.tsx) and the Goal card's milestone bar
+// Progress dots reuse the same accent-fill-on-track language as the level
+// bar (LevelProgress.tsx) and the Goal card's milestone bar
 // -- one visual vocabulary for "progress" across the whole app.
 function StepDots({ step }: { step: Step }) {
   const current = STEPS.indexOf(step);
@@ -63,7 +64,7 @@ export function GoalWizard({ playerId, areas }: { playerId: string; areas: Area[
   const [taskTitle, setTaskTitle] = useState("");
   const [taskTier, setTaskTier] = useState("habit");
   const [taskAreaId, setTaskAreaId] = useState("");
-  const [taskRecurrence, setTaskRecurrence] = useState("daily");
+  const [taskDifficulty, setTaskDifficulty] = useState("normal");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskActivateNow, setTaskActivateNow] = useState(false);
   // Which Milestone (by index) Step 3 is currently guiding the player to
@@ -105,7 +106,7 @@ export function GoalWizard({ playerId, areas }: { playerId: string; areas: Area[
     setTaskTitle("");
     setTaskTier("habit");
     setTaskAreaId("");
-    setTaskRecurrence("daily");
+    setTaskDifficulty("normal");
     setTaskDueDate("");
     setTaskActivateNow(false);
     setTaskMilestoneIndex(0);
@@ -154,7 +155,7 @@ export function GoalWizard({ playerId, areas }: { playerId: string; areas: Area[
       fd.set("title", taskTitle.trim());
       fd.set("tier", taskTier);
       fd.set("areaId", taskAreaId);
-      fd.set("recurrence", taskRecurrence);
+      if (taskTier === "main_task") fd.set("difficulty", taskDifficulty);
       if (needsDeadline(taskTier)) fd.set("dueDate", taskDueDate);
       fd.set("milestoneId", currentMilestone.id);
       fd.set("isActive", taskActivateNow ? "true" : "false");
@@ -169,6 +170,7 @@ export function GoalWizard({ playerId, areas }: { playerId: string; areas: Area[
         }));
         setTaskTitle("");
         setTaskDueDate("");
+        setTaskDifficulty("normal");
         setTaskActivateNow(false);
       }
     });
@@ -472,18 +474,11 @@ export function GoalWizard({ playerId, areas }: { playerId: string; areas: Area[
                       </option>
                     ))}
                   </select>
-                  {taskTier === "habit" && (
-                    <select
-                      value={taskRecurrence}
-                      onChange={(e) => setTaskRecurrence(e.target.value)}
-                      className="flex-1 rounded border border-foreground/20 bg-transparent px-2 py-1 text-sm"
-                    >
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="custom">Custom</option>
-                    </select>
-                  )}
                 </div>
+
+                {taskTier === "main_task" && (
+                  <DifficultySelect value={taskDifficulty} onChange={setTaskDifficulty} />
+                )}
 
                 {needsDeadline(taskTier) && (
                   <DeadlineInput name="wizardDueDate" value={taskDueDate} onChange={setTaskDueDate} />

@@ -1,9 +1,9 @@
 import { formatTime } from "@/lib/events";
 
 // Work blocks: time the player sets aside, by their own choice, to work on a
-// task. A block never completes its task, awards no XP, and doesn't count
-// toward the Good Day -- it only records that the time was set aside and
-// whether it was used. (Events, by contrast, are fixed by someone else.)
+// task. A block never completes its task and awards no XP -- it only records
+// that the time was set aside and whether it was used. (Events, by contrast,
+// are fixed by someone else.)
 
 export type BlockStatus = "planned" | "done" | "skipped";
 

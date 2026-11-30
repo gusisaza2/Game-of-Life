@@ -8,6 +8,7 @@ import { deadlineLabel, deadlineStatus } from "@/lib/deadline";
 import { compareByPriority } from "@/lib/task-view";
 import { useRecentlyDone } from "@/lib/use-recently-done";
 import { Stars } from "@/components/Stars";
+import { XpNotices } from "@/components/XpNotices";
 
 export type Task = {
   id: string;
@@ -97,24 +98,15 @@ export function TaskItem({
         )}
         {flash && (
           <span
-            key={flash.xpAwarded + flash.xpType}
+            key={flash.xp}
             className="xp-flash ml-auto shrink-0 text-xs font-semibold tabular-nums"
-            style={{ color: flash.xpType === "bonus" ? "var(--accent-effort)" : color.accent }}
+            style={{ color: color.accent }}
           >
-            +{flash.xpAwarded} {flash.xpType === "bonus" ? "Bonus XP" : "XP"}
+            +{flash.xp} XP
           </span>
         )}
       </label>
-      {flash?.nivelUp && (
-        <p className="xp-flash px-4 text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
-          ¡Nivel up! {flash.nivelUp.nivelReached} / {flash.nivelUp.totalNiveles}
-        </p>
-      )}
-      {flash?.streakMilestone && (
-        <p className="xp-flash px-4 text-xs font-medium" style={{ color: color.accent }}>
-          🔥 {flash.streakMilestone.day}-day streak! +{flash.streakMilestone.xpAwarded} XP
-        </p>
-      )}
+      <XpNotices result={flash} color={color.accent} />
       {children}
     </li>
   );

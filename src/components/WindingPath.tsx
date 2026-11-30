@@ -1,6 +1,6 @@
 // Shared node/route visual language (design doc Section 18.3), used at
 // both scales the design doc calls out (18.2): the macro Voyage Map
-// (Capítulos 1-15, VoyageMap.tsx) and the micro per-Goal Milestone path
+// (levels 0-16, app/voyage) and the micro per-Goal Milestone path
 // (GoalPathView.tsx). Same states, same bottom-to-top winding layout --
 // "same node-and-route pattern... not two different designs." Extracted
 // here once both call sites needed the identical drawing logic, rather

@@ -16,12 +16,6 @@ export const DIFFICULTY_MULTIPLIER = {
   hard: 1.5, // 75 XP
 } as const;
 
-export const DIFFICULTY_HELP = {
-  easy: "Less than 30 minutes",
-  normal: "One work session",
-  hard: "Several hours, or something that takes a lot out of you",
-} as const;
-
 export const PLANNED_MULTIPLIER = 1.2; // missions and chores only
 
 export const MAX_LEVEL = 16;

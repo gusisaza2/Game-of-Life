@@ -1,10 +1,8 @@
 // The Avatar's "persistent but secondary" presence (design doc Section
-// 12.1): a small corner badge on Today, expanding on tap into the Avatar
-// Growth Rings view (Section 20) -- five per-area rings arranged around
-// the Avatar, each reusing AreaIcon.tsx so they never read as the same
-// metaphor as the per-Habit Streak rings elsewhere on the page. Also owns
-// the one-time-per-crossing "ring just hit 100%" full-screen celebration
-// (Section 20.4) and a lightweight avatar customization form.
+// 12.1): a small corner badge on Today wearing the daily ring, expanding on
+// tap into the five area rings arranged around it (XP earned out of XP
+// planned, per area). Also owns the one-time full-screen celebration when the
+// daily ring fills, and a lightweight avatar customization form.
 
 "use client";
 
@@ -13,7 +11,7 @@ import { createPortal } from "react-dom";
 import { updateAvatar } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { GrowthRing } from "@/components/GrowthRing";
-import { AreaIcon } from "@/components/AreaIcon";
+import { DailyRing } from "@/components/DailyRing";
 import {
   SKIN_TONES,
   HAIR_COLORS,
@@ -23,7 +21,8 @@ import {
   type AvatarConfig,
 } from "@/lib/avatar";
 
-type Ring = { areaName: string; fill: number; color: string };
+type Ring = { areaName: string; fill: number | null; extra: number; color: string };
+type Day = { earned: number; expected: number; fill: number; complete: boolean };
 
 // CENTER (and so the overall canvas size, CENTER*2) stays fixed -- it's
 // already near the safe limit for the 375px mobile viewport (320px canvas
@@ -32,7 +31,8 @@ type Ring = { areaName: string; fill: number; color: string };
 // between the ring cluster and the avatar at the unchanged RING_RADIUS.
 const RING_RADIUS = 118;
 const CENTER = 160;
-const AVATAR_SIZE = 121;
+const AVATAR_SIZE = 112;
+const DAILY_RING_SIZE = AVATAR_SIZE + 22;
 const RING_SIZE = 68;
 
 function ringPosition(i: number) {
@@ -80,29 +80,25 @@ export function AvatarWidget({
   playerId,
   config,
   rings,
+  day,
 }: {
   playerId: string;
   config: AvatarConfig;
   rings: Ring[];
+  day: Day;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AvatarConfig>(config);
-  const [celebration, setCelebration] = useState<Ring | null>(null);
+  const [celebrating, setCelebrating] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const prevFillsRef = useRef<Record<string, number> | null>(null);
+  const wasCompleteRef = useRef(day.complete);
 
-  const fillKey = rings.map((r) => `${r.areaName}:${r.fill.toFixed(3)}`).join("|");
-
+  // Celebrated the moment the day fills while this screen is open.
   useEffect(() => {
-    const prev = prevFillsRef.current;
-    if (prev) {
-      const justFilled = rings.find((r) => (prev[r.areaName] ?? 0) < 1 && r.fill >= 1);
-      if (justFilled) setCelebration(justFilled);
-    }
-    prevFillsRef.current = Object.fromEntries(rings.map((r) => [r.areaName, r.fill]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fillKey]);
+    if (day.complete && !wasCompleteRef.current) setCelebrating(true);
+    wasCompleteRef.current = day.complete;
+  }, [day.complete]);
 
   function saveAvatar() {
     startTransition(async () => {
@@ -116,27 +112,29 @@ export function AvatarWidget({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Open your Avatar"
-        className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-foreground/20 bg-surface transition-colors hover:bg-surface-hover"
+        aria-label={`Open your Avatar. Today: ${day.earned} of ${day.expected} XP`}
+        className="shrink-0 rounded-full"
       >
-        <Avatar config={config} size={40} />
+        <DailyRing fill={day.fill} size={46} strokeWidth={3}>
+          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-surface">
+            <Avatar config={config} size={36} />
+          </span>
+        </DailyRing>
       </button>
 
       {open && (
         <Overlay onClose={() => setOpen(false)}>
           <div className="flex flex-1 flex-col items-center justify-center">
             <div className="relative" style={{ width: CENTER * 2, height: CENTER * 2 }}>
-              <div
-                className="absolute overflow-hidden rounded-full border-2 border-foreground/15 bg-surface"
-                style={{
-                  width: AVATAR_SIZE,
-                  height: AVATAR_SIZE,
-                  left: CENTER,
-                  top: CENTER,
-                  transform: "translate(-50%, -50%)",
-                }}
-              >
-                <Avatar config={editing ? draft : config} size={AVATAR_SIZE} />
+              <div className="absolute" style={{ left: CENTER, top: CENTER, transform: "translate(-50%, -50%)" }}>
+                <DailyRing fill={day.fill} size={DAILY_RING_SIZE} strokeWidth={7}>
+                  <span
+                    className="overflow-hidden rounded-full bg-surface"
+                    style={{ width: AVATAR_SIZE - 2, height: AVATAR_SIZE - 2 }}
+                  >
+                    <Avatar config={editing ? draft : config} size={AVATAR_SIZE - 2} />
+                  </span>
+                </DailyRing>
               </div>
               {rings.map((ring, i) => {
                 const { x, y } = ringPosition(i);
@@ -153,10 +151,18 @@ export function AvatarWidget({
                       size={RING_SIZE}
                       strokeWidth={9}
                     />
+                    <p className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap text-center text-[10px] leading-tight text-foreground/50">
+                      {ring.fill === null && "Sin plan"}
+                      {ring.fill === null && ring.extra > 0 && " · "}
+                      {ring.extra > 0 && <span style={{ color: ring.color }}>+{ring.extra} extra</span>}
+                    </p>
                   </div>
                 );
               })}
             </div>
+            <p className="mt-4 text-sm tabular-nums text-foreground/60">
+              Today: {day.earned} / {day.expected} XP
+            </p>
           </div>
 
           <button
@@ -223,16 +229,20 @@ export function AvatarWidget({
         </Overlay>
       )}
 
-      {celebration && (
-        <Overlay onClose={() => setCelebration(null)}>
+      {celebrating && (
+        <Overlay onClose={() => setCelebrating(false)}>
           <div className="flex flex-1 flex-col items-center justify-center gap-4">
-            <span style={{ color: celebration.color }} className="h-20 w-20">
-              <AreaIcon areaName={celebration.areaName} className="h-full w-full" />
-            </span>
-            <p className="text-xl font-semibold" style={{ color: celebration.color }}>
-              ¡{celebration.areaName} al 100% hoy!
+            <DailyRing fill={1} size={150} strokeWidth={9}>
+              <span className="h-[124px] w-[124px] overflow-hidden rounded-full bg-surface">
+                <Avatar config={config} size={124} />
+              </span>
+            </DailyRing>
+            <p className="text-xl font-semibold" style={{ color: "var(--accent-primary)" }}>
+              ¡Día completo!
             </p>
-            <p className="text-sm text-foreground/60">Llegaste al máximo posible de hoy.</p>
+            <p className="text-sm tabular-nums text-foreground/60">
+              {day.earned} XP de {day.expected}
+            </p>
           </div>
         </Overlay>
       )}

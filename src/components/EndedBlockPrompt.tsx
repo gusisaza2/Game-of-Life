@@ -14,6 +14,8 @@ import {
 import { ItemSheet, Sheet, type AgendaItem } from "@/components/AgendaSheets";
 import { shiftDate } from "@/lib/deadline";
 import { formatEventDate } from "@/lib/events";
+import { XpNotices } from "@/components/XpNotices";
+import type { XpResult } from "@/lib/progress/completion";
 import { durationMinutes, formatBlockRange } from "@/lib/time-blocks";
 
 export type EndedBlock = {
@@ -27,7 +29,6 @@ export type EndedBlock = {
   taskCompleted: boolean;
 };
 
-type Finish = { xpAwarded: number; xpType: "growth" | "bonus"; nivelUp: { nivelReached: number; totalNiveles: number } | null };
 
 // The sheet portals to <body>, which only exists in the browser; render it
 // only once we're there so the server HTML and the first client render agree.
@@ -74,7 +75,7 @@ export function EndedBlockPrompt({
   // Answering yes checks the task off right there (same action as the
   // checkbox in the list), so its XP lands at once.
   const [finished, setFinished] = useState<EndedBlock | null>(null);
-  const [finishResult, setFinishResult] = useState<Finish | "failed" | null>(null);
+  const [finishResult, setFinishResult] = useState<XpResult | "failed" | null>(null);
   const [picking, setPicking] = useState<EndedBlock | null>(null);
 
   const queue = blocks.filter((b) => !hidden.has(b.id));
@@ -150,19 +151,8 @@ export function EndedBlockPrompt({
             </p>
           ) : (
             <>
-              <p className="text-sm font-medium">
-                +{finishResult.xpAwarded} {finishResult.xpType === "bonus" ? "bonus XP" : "XP"}
-              </p>
-              {finishResult.xpType === "bonus" && (
-                <p className="text-xs text-foreground/55">
-                  Created and finished the same day, so it counts as bonus XP rather than growth XP.
-                </p>
-              )}
-              {finishResult.nivelUp && (
-                <p className="text-sm">
-                  Nivel {finishResult.nivelUp.nivelReached} of {finishResult.nivelUp.totalNiveles} reached.
-                </p>
-              )}
+              <p className="text-sm font-medium">+{finishResult.xp} XP</p>
+              <XpNotices result={finishResult} color="var(--accent-effort)" className="" />
             </>
           )}
           <button type="button" onClick={close} className="btn-primary self-start rounded px-3 py-1.5 text-sm">

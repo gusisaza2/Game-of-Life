@@ -9,8 +9,6 @@ const TONE_CLASSES: Record<Tone, string> = {
 
 const TINTED_VAR: Partial<Record<Tone, string>> = {
   effort: "--accent-effort",
-  // Good Day is the Balance axis (design doc Section 2) -- same color as
-  // the Good Days progress bar, so the badge reads as "the same signal."
   balance: "--accent-balance",
 };
 

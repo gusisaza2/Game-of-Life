@@ -1,7 +1,6 @@
 import { compareByPriority } from "@/lib/task-view";
 
-// Today never shows more than this many open chores -- and the Good Day asks
-// for no more than that (see calculateChorePct).
+// Today never shows more than this many open chores.
 export const CHORES_ON_TODAY = 3;
 
 export type ChoreCandidate = {

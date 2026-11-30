@@ -50,24 +50,25 @@ La jerarquía es Goal → Milestone → Task. Un evento puede colgar de un hito 
 Campos que debes enviar:
 - `player_id`, `area_id`, `title`, `tier`, y según el caso `milestone_id`, `due_date`, `event_id`.
 - `tier`:
-  - **`main_task` (Misión)**: trabajo que mueve un Goal. **Exige `milestone_id`** de un hito cuyo Goal esté `active`; si no, la base de datos lo rechaza. Da 4 XP.
-  - **`chore`**: gestiones pequeñas (agendar una cita, responder algo). No lleva hito. Da 1 XP.
+  - **`main_task` (Misión)**: trabajo que mueve un Goal. **Exige `milestone_id`** de un hito cuyo Goal esté `active`; si no, la base de datos lo rechaza. Da 25, 50 o 75 XP según `difficulty`.
+  - **`chore`**: gestiones pequeñas (agendar una cita, responder algo). No lleva hito. Da 10 XP.
   - **`habit`**: algo que se repite todos los días. **No crees hábitos sin preguntarle antes a Gus** (ver sección 7).
 - **`due_date` es obligatoria en `main_task` y `chore`.** Los hábitos nunca llevan fecha.
+- `difficulty` (solo `main_task`): `easy` (menos de 30 min), `normal` (una sesión de trabajo; es el valor por defecto) o `hard` (varias horas o algo que cuesta mucho). Si Gus no te lo dice y no es evidente, déjala en `normal`; no subas la dificultad para dar más XP. Una misión es una acción de un día: si no cabe en un día, propón dividirla.
 - `priority`: estrellas de prioridad, `0` a `3` (opcional; `0` = sin decidir). Solo ponlas si Gus te dice la importancia; no cambian el XP y no deberían ser casi todas `3`.
 - `event_id`: si la tarea es preparación de un evento, pon el `id` del evento. Su `due_date` debería ser, como máximo, el día anterior al evento.
 - Déjala con `is_active` = `true` (el valor por defecto) para que aparezca en la app. `recurrence` déjalo en su valor por defecto (`daily`); en tareas con fecha no significa nada.
 
-**No envíes ni modifiques nunca:** `today_pick`, `done_date`, `activated_at`, `current_streak`, `longest_streak`, `last_streak_date`, `last_streak_milestone_reached`, `scheduled_activation_date`, `source`. Las completa la app.
+**No envíes ni modifiques nunca:** `today_pick`, `done_date`, `activated_at`, `current_streak`, `longest_streak`, `last_streak_date`, `last_streak_milestone_reached`, `scheduled_activation_date`, `reactivated_on`, `source`. Las completa la app.
 
 ### 5.3.1 Cómo se completa una tarea
-**No marques tareas como hechas desde aquí.** Cuando Gus completa una tarea en la app, esta calcula XP, racha y capacidad del área. Si cambias `done_date` a mano te saltas todo eso. Si Gus te dice que terminó algo, díselo y que lo marque en la app.
+**No marques tareas como hechas desde aquí.** Cuando Gus completa una tarea en la app, esta calcula XP, rachas y nivel. Si cambias `done_date` a mano te saltas todo eso. Si Gus te dice que terminó algo, díselo y que lo marque en la app.
 
 ### 5.4 `events`
 - `player_id`, `area_id`, `title`, `event_date`, `start_time`, `end_time`.
 - Opcionales: `milestone_id` (para colgarlo de un Goal), `location`.
 - Si el evento termina pasada la medianoche, pon `end_time` **anterior** a `start_time`.
-- **No toques**: `status`, `resolved_on`, `xp_awarded`, `xp_type`, `reengagement_bonus_xp`, `prev_area_*`. Cuando Gus marca «It happened» en la app, esta da XP; no lo simules.
+- **No toques**: `status`, `resolved_on`, `xp_awarded`, `xp_type`, `reengagement_bonus_xp`, `prev_area_*`. Cuando Gus marca «It happened» en la app, esta da 25 XP; no lo simules.
 
 ### 5.5 `time_blocks`
 - `player_id`, `task_id` (la tarea a la que se dedica el tiempo), `block_date`, `start_time`, `end_time`.
@@ -78,7 +79,8 @@ Campos que debes enviar:
 
 ## 6. Qué NUNCA debes tocar
 
-- Las tablas `players`, `task_logs`, `daily_good_days`, `area_capacities` y `areas`.
+- Las tablas `players`, `xp_ledger`, `xp_streaks`, `task_logs`, `daily_good_days`, `area_capacities` y `areas`.
+- La columna `closed_on` de `goals`.
 - Las tareas del sistema (por ejemplo el hábito «Planned tomorrow»).
 - **No borres nada.** Esta app no tiene autenticación y tu acceso puede borrar cualquier tabla. Si algo está mal, díselo a Gus para que lo corrija él.
 
@@ -87,9 +89,9 @@ Campos que debes enviar:
 1. **Lee antes de escribir.** Consulta los Goals, hitos, tareas y eventos existentes. Reutiliza los hitos que ya existen. **Evita duplicados**: antes de crear una tarea, comprueba que no haya otra con el mismo título.
 2. **Propón antes de crear en masa.** Si vas a crear más de unas 5 filas, muéstrale primero a Gus el resumen (títulos, fechas, áreas) y espera su confirmación.
 3. **Reparte las fechas.** No pongas 15 misiones con la misma fecha límite. Pregunta cuándo necesita cada cosa y escalónalas con realismo.
-4. **Pregunta antes de crear hábitos.** Cada hábito diario cuenta para el «Good Day» de todos los días, así que agregar uno cambia lo que Gus tiene que cumplir cada jornada.
+4. **Pregunta antes de crear hábitos.** Cada hábito diario entra en el plan de todos los días y tiene su racha, así que agregar uno cambia lo que Gus tiene que cumplir cada jornada.
 5. **No sobrecargues el día.** Más de 6 horas de bloques en un día es un día pesado: la app lo avisa. Si Gus te pide bloques, revisa antes los eventos y bloques de esa fecha para que no se crucen.
-6. **Una tarea creada hoy y completada hoy da XP de bonus, no de crecimiento.** Es la regla del juego; si puedes, crea las tareas con antelación.
+6. **Planear con antelación paga un poco más.** Una misión o chore creada en un día anterior al que se completa da un 20 % extra; si puedes, crea las tareas con antelación.
 7. **Si algo falla, no improvises.** Si la base de datos rechaza una inserción, **no cambies el tier ni inventes un hito para que pase**. Dile a Gus qué se rechazó y por qué.
 8. **Nunca incluyas claves, tokens ni la URL del proyecto** en tus respuestas o en lo que escribas.
 

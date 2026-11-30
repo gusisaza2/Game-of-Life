@@ -29,8 +29,14 @@ function resolveEventId(tier: string, formData: FormData): string | null {
   return String(formData.get("eventId") ?? "") || null;
 }
 
-function resolveRecurrence(tier: string, formData: FormData): string {
-  return needsDeadline(tier) ? "daily" : String(formData.get("recurrence") ?? "daily");
+// Only Missions have a difficulty. Undefined when the form didn't send one, so
+// an edit leaves it alone.
+function resolveDifficulty(tier: string, formData: FormData): string | undefined {
+  if (tier !== "main_task") return "normal";
+  const raw = formData.get("difficulty");
+  if (raw === null) return undefined;
+  const value = String(raw);
+  return value === "easy" || value === "hard" || value === "normal" ? value : undefined;
 }
 
 export async function createGoal(formData: FormData): Promise<{ id: string } | null> {
@@ -64,7 +70,11 @@ export async function setGoalStatus(formData: FormData) {
   const status = String(formData.get("status"));
 
   const supabase = await createClient();
-  await supabase.from("goals").update({ status }).eq("id", goalId);
+  const closed = status === "completed" || status === "abandoned";
+  await supabase
+    .from("goals")
+    .update({ status, closed_on: closed ? getTodayDateString() : null })
+    .eq("id", goalId);
 
   revalidatePath("/manage");
   revalidatePath("/");
@@ -146,7 +156,6 @@ export async function createTask(formData: FormData): Promise<{ id: string } | n
   const title = String(formData.get("title") ?? "").trim();
   const tier = String(formData.get("tier"));
   const areaId = String(formData.get("areaId"));
-  const recurrence = resolveRecurrence(tier, formData);
   const milestoneIdRaw = formData.get("milestoneId");
   const milestoneId = milestoneIdRaw ? String(milestoneIdRaw) : "";
   // Tasks added inline under a Milestone default to inactive (planned for
@@ -171,10 +180,12 @@ export async function createTask(formData: FormData): Promise<{ id: string } | n
       area_id: areaId,
       tier,
       title,
-      recurrence,
+      // Every habit is daily for now; one-off tasks ignore this.
+      recurrence: "daily",
       due_date: deadline.dueDate,
       event_id: resolveEventId(tier, formData),
       priority: resolvePriority(tier, formData) ?? 0,
+      difficulty: resolveDifficulty(tier, formData) ?? "normal",
       is_active: isActive,
     })
     .select("id")
@@ -190,7 +201,6 @@ export async function updateTask(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const tier = String(formData.get("tier"));
   const areaId = String(formData.get("areaId"));
-  const recurrence = resolveRecurrence(tier, formData);
   const milestoneIdRaw = formData.get("milestoneId");
   const milestoneId = milestoneIdRaw ? String(milestoneIdRaw) : "";
 
@@ -209,12 +219,12 @@ export async function updateTask(formData: FormData) {
       title,
       tier,
       area_id: areaId,
-      recurrence,
       due_date: deadline.dueDate,
       event_id: resolveEventId(tier, formData),
       milestone_id: resolveMilestoneId(tier, milestoneId),
       // An undefined value is dropped from the update, keeping the stars.
       priority: resolvePriority(tier, formData),
+      difficulty: resolveDifficulty(tier, formData),
     })
     .eq("id", taskId);
 
@@ -243,13 +253,16 @@ export async function setTaskActive(formData: FormData) {
   const isActive = formData.get("isActive") === "true";
 
   const supabase = await createClient();
-  // Activating a task resets its activation clock, so a backlog Task
-  // planned weeks ago still goes through the same day-of/day-after
-  // Activation Delay as one created fresh today (CLAUDE.md #9).
-  // Deactivating leaves activated_at untouched — it's irrelevant while
-  // inactive, and reactivating later will reset it again anyway.
+  // Switching a task on today means it wasn't planned ahead: done today it
+  // earns no planned bonus. A habit's time switched off isn't held against
+  // its streak (activated_at).
   const update = isActive
-    ? { is_active: true, activated_at: new Date().toISOString(), scheduled_activation_date: null }
+    ? {
+        is_active: true,
+        activated_at: new Date().toISOString(),
+        reactivated_on: getTodayDateString(),
+        scheduled_activation_date: null,
+      }
     : { is_active: false };
   await supabase.from("tasks").update(update).eq("id", taskId);
 
@@ -268,7 +281,12 @@ export async function scheduleTaskActivation(formData: FormData) {
   const supabase = await createClient();
   await supabase
     .from("tasks")
-    .update({ scheduled_activation_date: scheduled ? getTomorrowDateString() : null })
+    // Deciding today to start tomorrow is planning ahead, so the day it was
+    // scheduled is what counts for the bonus.
+    .update({
+      scheduled_activation_date: scheduled ? getTomorrowDateString() : null,
+      reactivated_on: scheduled ? getTodayDateString() : null,
+    })
     .eq("id", taskId);
 
   revalidatePath("/manage");
@@ -276,8 +294,9 @@ export async function scheduleTaskActivation(formData: FormData) {
 }
 
 // Permanent, unlike Deactivate — also removes the task's completion
-// history (task_logs cascades on delete). Distinct from "inactive": an
-// inactive Task is still planned for later, a deleted one is gone.
+// history (task_logs cascades on delete); XP it earned stays in the ledger.
+// Distinct from "inactive": an inactive Task is still planned for later, a
+// deleted one is gone.
 export async function deleteTask(formData: FormData) {
   const taskId = String(formData.get("taskId"));
 

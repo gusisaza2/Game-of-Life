@@ -379,6 +379,7 @@ Se conservan, alrededor del avatar, junto al anillo diario.
 - El plan es **en vivo**: agregar algo a hoy sube el esperado; sacarlo lo baja.
 - Área sin nada planeado: anillo gris y punteado, "Sin plan".
 - La celebración grande es la del anillo diario.
+- Un evento cancelado y lo que se mueve de día salen del plan. Un evento "Didn't happen" y un bloque saltado **siguen en el plan, sin cumplir** (una tarea que vence hoy sigue en el plan de todas formas). **(D12)**
 
 ---
 
@@ -397,10 +398,14 @@ Se conservan, alrededor del avatar, junto al anillo diario.
 | Cambiar la frecuencia de un hábito | Aplica desde el lunes siguiente; la racha se conserva. |
 | Cambiar los días de puerto | Aplica desde el lunes siguiente. |
 | Completar una tarea con fecha límite | Marcarla terminada en el día de completación (se mantiene de v1). |
+| Deshacer un evento "It happened" **(D13)** | Solo el día en que se marcó. Borrar un evento ya marcado conserva su XP. El XP cuenta en el día en que se marca. |
+| Reabrir un evento "Didn't happen" o "Cancelled" **(D13)** | Cualquier día. |
 
 ---
 
 ## 12. Migración desde v1
+
+> **(D10) No se convierte el XP anterior.** El sistema nuevo empieza en 0 XP, nivel 0: no aplican los puntos 1 y 2 ni la fuente `migration`. Tareas, goals, agenda e historial de completados se quedan.
 
 1. Para cada jugador: `nuevoXp = Math.round(xpAcumuladoV1 × 10)`. Insertar **una sola entrada** de ledger con `source: 'migration'` (agregar ese valor a `XpSource` solo para esto) y `day` = fecha de migración.
 2. Calcular `player.level = computedLevel(nuevoXp)`. Ejemplo real: 148,36 XP v1 → 1.484 XP → **nivel 5** (T(5) = 1.200 ≤ 1.484 < T(6) = 1.825).
@@ -492,13 +497,16 @@ Resueltas por Gus antes de programar.
 | D7 | Tormenta después de cumplir | Lo hecho se queda. |
 | D8 | Fallos semanales | Solo una semana cumplida borra el fallo. |
 | D9 | Tarea reactivada | Activarla hoy no da el extra por planear; "Activate tomorrow" sí. |
+| D10 | XP anterior | Se empieza en 0, sin conversión. |
+| D11 | Rachas | Las de hábitos diarios y la de misiones arrancan con la pieza 2. |
+| D12 | Anillos | "Didn't happen" y "Skip" quedan sin cumplir; cancelar y mover salen del plan. |
+| D13 | Eventos | Siguen las reglas de deshacer y borrar de las tareas. |
 
 ### Pendiente de decidir, en su pieza
 
 - Tormenta: qué pasa con las fechas muy lejanas, al desmarcarla y con tareas creadas después.
 - Primera elección de días de puerto: si vale de inmediato o desde el lunes.
 - Hábito de N veces por semana puesto en un día de puerto: si entra en los anillos (el motor hoy lo deja fuera, como dice la 6.1).
-- Anillos: qué pasa con un evento cancelado o no sucedido y con un bloque saltado.
-- Deshacer dentro de un hito o goal cerrado, y deshacer un evento.
+- Deshacer dentro de un hito o goal cerrado.
 - Cierre de hitos: hoy la app no tiene botón para cerrar uno.
 

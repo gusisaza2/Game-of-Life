@@ -209,7 +209,7 @@ export function HabitStatsView({
             Every completion
           </a>
           <a href="/api/export?dataset=good-days" download className="link-hover text-foreground/60">
-            Good Days by day
+            Old Good Days history
           </a>
           <a href="/api/export?dataset=full" download className="link-hover text-foreground/60">
             Full backup (JSON)

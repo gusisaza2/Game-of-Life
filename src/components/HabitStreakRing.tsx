@@ -1,22 +1,21 @@
-import { STREAK_GOAL_DAYS } from "@/lib/habit-streak";
-
-// Flat progress ring, 0 -> STREAK_GOAL_DAYS (21). The streak (and its XP
-// milestones) can keep going past 21, but the ring itself caps visually
-// there — it's the "goal" marker, not a running total.
+// Flat progress ring filling toward the streak's next step (3, 5, 7, 10...).
+// The number in the middle is the streak itself.
 export function HabitStreakRing({
   streak,
+  goal,
   color,
   size = 56,
   strokeWidth = 5,
 }: {
   streak: number;
+  goal: number;
   color: string;
   size?: number;
   strokeWidth?: number;
 }) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const pct = Math.min(streak, STREAK_GOAL_DAYS) / STREAK_GOAL_DAYS;
+  const pct = goal > 0 ? Math.min(streak / goal, 1) : 1;
   const offset = circumference * (1 - pct);
   const center = size / 2;
 

@@ -7,10 +7,11 @@ import { Badge } from "@/components/Badge";
 import { AreaIcon } from "@/components/AreaIcon";
 import { EventForm, type EditableEvent } from "./EventForm";
 import { formatEventDate, formatTimeRange } from "@/lib/events";
+import { getTodayDateString } from "@/lib/today";
 
 type Area = { id: string; name: string };
 type MilestoneOption = { id: string; label: string };
-export type ManageEvent = EditableEvent & { status: string };
+export type ManageEvent = EditableEvent & { status: string; resolved_on?: string | null };
 
 export function EventRow({
   event,
@@ -110,7 +111,9 @@ export function EventRow({
             <button onClick={() => setIsEditing(true)} className="link-hover text-xs text-foreground/60">
               Edit
             </button>
-            {event.status !== "scheduled" && (
+            {/* A "happened" pays XP, so it can only be taken back the day it was marked. */}
+            {event.status !== "scheduled" &&
+              (event.status !== "happened" || event.resolved_on === getTodayDateString()) && (
               <button
                 type="button"
                 disabled={isPending}

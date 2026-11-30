@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getDateString, getNowTimeString, getTodayDateString } from "@/lib/today";
-import { getYesterdayGoodDay } from "@/lib/good-day-service";
-import { refreshAllAreaCapacities } from "@/lib/capacity-service";
-import { getLevelProgress } from "@/lib/level-progress";
-import { getNivelProgress } from "@/lib/nivel";
-import { milestoneNameForLevel } from "@/lib/milestones";
 import { activateScheduledTasks } from "@/lib/scheduled-activation-service";
-import { refreshHabitStreaks } from "@/lib/habit-streak-service";
+import { refreshStreaks } from "@/lib/progress/streak-db";
+import { getEntriesOn, getTotalXp } from "@/lib/progress/ledger-db";
+import { buildRingItems } from "@/lib/progress/ring-items";
+import { areaRings, dailyRing } from "@/lib/xp/rings";
+import { ACTION_SOURCES } from "@/lib/xp/ledger";
+import { graceNoticeActive } from "@/lib/xp/streak";
 import { getMonthlyCompletedDatesByTask } from "@/lib/habit-stats-service";
 import { monthlyCompletionStats } from "@/lib/habit-stats";
-import { perAreaDailyXpCeiling } from "@/lib/leveling";
 import { compareByDeadline, todayPlacement } from "@/lib/deadline";
 import { TaskSection } from "@/components/TaskSection";
 import { TaskBoard } from "@/components/TaskBoard";
@@ -23,7 +22,6 @@ import { EndedBlockPrompt, type EndedBlock } from "@/components/EndedBlockPrompt
 import { toMinutes } from "@/lib/time-blocks";
 import { chooseTodayChores } from "@/lib/chores";
 import { LevelProgress } from "@/components/LevelProgress";
-import { Badge } from "@/components/Badge";
 import { HabitStreakCard } from "@/components/HabitStreakCard";
 import { SectionHeading } from "@/components/SectionHeading";
 import { AvatarWidget } from "@/components/AvatarWidget";
@@ -46,31 +44,10 @@ export default async function TodayPage() {
     );
   }
 
-  const earliestDate = getDateString(new Date(player.created_at));
-  const { goodDay: yesterdayGoodDay, player: freshPlayerState } = await getYesterdayGoodDay(
-    player.id,
-    today,
-    earliestDate,
-  );
-  // The backfill above may have just changed the Chapter or Good Day
-  // progress — use its returned state rather than the `player` fetched
-  // above, which is now stale.
-  const currentLevel = freshPlayerState?.current_level ?? player.current_level;
-  const cumulativeXp = freshPlayerState?.cumulative_xp ?? Number(player.cumulative_xp);
-  const lifetimeGoodDayCount =
-    freshPlayerState?.lifetime_good_day_count ?? player.lifetime_good_day_count;
-
-  // Decay has no cron yet — recompute on-read (CLAUDE.md build order).
-  // Same on-read pattern for tasks scheduled to "activate tomorrow" (flips
-  // them on once that date has arrived) and for Habit Streaks (a missed day
-  // breaks one with no grace period, checked here so it shows as broken the
-  // moment the page loads). None of the three touch each other's data, so
-  // they run together instead of one after another.
-  await Promise.all([
-    refreshAllAreaCapacities(player.id, currentLevel, today, earliestDate),
-    activateScheduledTasks(player.id, today),
-    refreshHabitStreaks(player.id, today),
-  ]);
+  // On-read, no cron: tasks scheduled to "activate tomorrow" switch on once
+  // that day arrives (before the tasks are read), and streaks are judged up to
+  // yesterday.
+  await activateScheduledTasks(player.id, today);
 
   const [
     { data: tasks },
@@ -80,28 +57,31 @@ export default async function TodayPage() {
     { data: blockRows },
     { data: milestoneRows },
     { data: goalRows },
+    streaks,
+    totalXp,
+    entriesToday,
+    { data: blocksDatedToday },
   ] = await Promise.all([
-
     supabase
       .from("tasks")
       .select(
-        "id, title, tier, area_id, milestone_id, current_streak, longest_streak, activated_at, due_date, done_date, event_id, today_pick, priority",
+        "id, title, tier, area_id, milestone_id, activated_at, created_at, reactivated_on, difficulty, due_date, done_date, event_id, today_pick, priority",
       )
       .eq("player_id", player.id)
       .eq("is_active", true)
       .order("title"),
     supabase
       .from("task_logs")
-      .select("task_id, xp_awarded")
+      .select("task_id")
       .eq("player_id", player.id)
       .eq("completed_date", today),
-    supabase.from("areas").select("id, name, is_foundation"),
+    supabase.from("areas").select("id, name"),
     // Everything still scheduled, plus whatever was marked today (so a just-
     // finished event keeps reading as done until tomorrow).
     supabase
       .from("events")
       .select(
-        "id, title, area_id, event_date, start_time, end_time, location, status, resolved_on, xp_awarded",
+        "id, title, area_id, event_date, start_time, end_time, location, status, resolved_on",
       )
       .eq("player_id", player.id)
       .or(`status.eq.scheduled,resolved_on.eq.${today}`),
@@ -117,9 +97,13 @@ export default async function TodayPage() {
     // The structure behind the Missions: Goal (project) -> Milestone.
     supabase.from("milestones").select("id, title, goal_id, order_index"),
     supabase.from("goals").select("id, title, area_id"),
+    refreshStreaks(player.id, today),
+    getTotalXp(player.id),
+    getEntriesOn(player.id, today),
+    // For the area rings: every block dated today, used or skipped.
+    supabase.from("time_blocks").select("task_id").eq("player_id", player.id).eq("block_date", today),
   ]);
 
-  const areasById = new Map((areas ?? []).map((a) => [a.id, a]));
   const areaNameById = new Map((areas ?? []).map((a) => [a.id, a.name as string]));
   const tasksWithArea = (tasks ?? []).map((t) => ({
     ...t,
@@ -127,39 +111,32 @@ export default async function TodayPage() {
   }));
 
   const completedIds = new Set((logs ?? []).map((log) => log.task_id));
-  // Live "XP today" — every completed task's contribution, Growth or Bonus
-  // alike (design doc Section 2.1: immediate feedback, not the same thing
-  // as cumulative_xp, which only counts Growth XP toward Nivel).
-  // Events marked "happened" today count too (they award XP like a Main Task).
-  const happenedToday = (events ?? []).filter(
-    (e) => e.status === "happened" && e.resolved_on === today,
-  );
-  const xpToday =
-    (logs ?? []).reduce((sum, log) => sum + Number(log.xp_awarded), 0) +
-    happenedToday.reduce((sum, e) => sum + Number(e.xp_awarded), 0);
+  // "XP today" is everything the ledger dated today -- the same XP the level
+  // bar adds. The daily ring leaves streak bonuses out.
+  const xpToday = entriesToday.reduce((sum, entry) => sum + entry.amount, 0);
+  const actionSources: readonly string[] = ACTION_SOURCES;
+  const actionXpToday = entriesToday
+    .filter((entry) => actionSources.includes(entry.source))
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  const level: number = player.xp_level;
+  const day = { earned: actionXpToday, ...dailyRing(actionXpToday, level) };
 
-  // Avatar Growth Rings (design doc Section 20): each ring = today's XP
-  // earned in that Area (any tier, same "todaysXP" the live XP counter
-  // above already sums) divided by that Area's per-area daily ceiling.
-  // Resets naturally every day since it's derived from today's logs only,
-  // no stored state of its own.
-  const taskAreaNameById = new Map(tasksWithArea.map((t) => [t.id, t.areaName]));
-  const xpTodayByArea = new Map<string, number>();
-  for (const log of logs ?? []) {
-    const areaName = taskAreaNameById.get(log.task_id);
-    if (!areaName) continue;
-    xpTodayByArea.set(areaName, (xpTodayByArea.get(areaName) ?? 0) + Number(log.xp_awarded));
-  }
-  for (const event of happenedToday) {
-    const areaName = areaNameById.get(event.area_id);
-    if (!areaName) continue;
-    xpTodayByArea.set(areaName, (xpTodayByArea.get(areaName) ?? 0) + Number(event.xp_awarded));
-  }
-  const growthRings = Object.keys(AREA_COLORS).map((areaName) => {
+  // The five area rings: XP earned out of XP planned today, per area.
+  const rings = areaRings(
+    (areas ?? []).map((a) => a.id as string),
+    buildRingItems({
+      today,
+      tasks: tasks ?? [],
+      blockTaskIds: new Set((blocksDatedToday ?? []).map((b) => b.task_id as string)),
+      events: events ?? [],
+      entries: entriesToday,
+    }),
+  );
+  const areaRingList = Object.keys(AREA_COLORS).flatMap((areaName) => {
     const area = (areas ?? []).find((a) => a.name === areaName);
-    const ceiling = perAreaDailyXpCeiling(currentLevel, area?.is_foundation ?? false);
-    const earned = xpTodayByArea.get(areaName) ?? 0;
-    return { areaName, fill: ceiling > 0 ? earned / ceiling : 0, color: areaColor(areaName).accent };
+    if (!area) return [];
+    const ring = rings[area.id];
+    return [{ areaName, fill: ring.fill, extra: ring.extra, color: areaColor(areaName).accent }];
   });
 
   const avatarConfig = {
@@ -350,11 +327,6 @@ export default async function TodayPage() {
     today,
   );
 
-  const levelLabel = `Chapter ${currentLevel}`;
-  const milestoneName = milestoneNameForLevel(currentLevel);
-  const progress = getLevelProgress(currentLevel, lifetimeGoodDayCount);
-  const nivelProgress = getNivelProgress(currentLevel, cumulativeXp);
-
   return (
     <main className="flex-1 flex flex-col items-center gap-6 p-6 sm:p-12">
       <div className="w-full max-w-md flex flex-col gap-5">
@@ -367,7 +339,7 @@ export default async function TodayPage() {
             <Link href="/manage" className="link-hover text-sm text-foreground/50">
               Manage →
             </Link>
-            <AvatarWidget playerId={player.id} config={avatarConfig} rings={growthRings} />
+            <AvatarWidget playerId={player.id} config={avatarConfig} rings={areaRingList} day={day} />
           </div>
         </header>
 
@@ -380,33 +352,13 @@ export default async function TodayPage() {
               key={xpToday}
               className="text-2xl font-semibold tabular-nums xp-today-pop"
             >
-              {formatXp(xpToday)}
+              {xpToday}
             </span>
           </div>
 
           <div className="h-px bg-foreground/10" />
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-sm font-medium">
-                {levelLabel}
-                {milestoneName && <span className="text-foreground/50"> · {milestoneName}</span>}
-              </p>
-              <Link href="/voyage" className="link-hover shrink-0 text-xs text-foreground/45">
-                Voyage →
-              </Link>
-            </div>
-            {yesterdayGoodDay && (
-              <p className="flex items-center gap-1.5 text-xs text-foreground/45">
-                Yesterday:
-                <Badge tone={yesterdayGoodDay.isGoodDay ? "balance" : "muted"}>
-                  {yesterdayGoodDay.isGoodDay ? "Good Day" : "Not a Good Day"}
-                </Badge>
-              </p>
-            )}
-          </div>
-
-          <LevelProgress goodDays={progress.goodDays} nivel={nivelProgress} />
+          <LevelProgress level={level} totalXp={totalXp} missionStreak={streaks.mission?.state ?? null} />
         </div>
       </div>
 
@@ -425,23 +377,22 @@ export default async function TodayPage() {
           </div>
           <div className="flex flex-col gap-2">
             {habits.map((habit) => {
-              const area = areasById.get(habit.area_id);
-              const ceiling = perAreaDailyXpCeiling(currentLevel, area?.is_foundation ?? false);
               const activatedDate = getDateString(new Date(habit.activated_at));
               const monthly = monthlyCompletionStats(
                 activatedDate,
                 today,
                 monthlyDatesByHabit.get(habit.id) ?? [],
               );
+              const streak = streaks.habits.get(habit.id);
               return (
                 <HabitStreakCard
                   key={habit.id}
                   taskId={habit.id}
                   title={habit.title}
                   areaName={habit.areaName}
-                  currentStreak={habit.current_streak}
-                  longestStreak={habit.longest_streak}
-                  areaDailyCeiling={ceiling}
+                  streak={streak?.state.count ?? 0}
+                  best={streak?.best ?? 0}
+                  missedLast={streak ? graceNoticeActive(streak.state) : false}
                   completed={completedIds.has(habit.id)}
                   playerId={player.id}
                   today={today}
@@ -490,8 +441,4 @@ export default async function TodayPage() {
       </div>
     </main>
   );
-}
-
-function formatXp(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }

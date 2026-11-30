@@ -6,6 +6,7 @@ import { createBlock, deleteBlock, updateBlock } from "@/app/plan/actions";
 import { useTaskCompletion } from "@/lib/use-task-completion";
 import { areaColor } from "@/lib/area-colors";
 import { Badge } from "@/components/Badge";
+import { XpNotices } from "@/components/XpNotices";
 import { SectionHeading } from "@/components/SectionHeading";
 import { compareByDeadline, deadlineLabel, deadlineStatus } from "@/lib/deadline";
 import { eventDayLabel, formatEventDate } from "@/lib/events";
@@ -29,8 +30,8 @@ export type PlanTask = {
   dueDate: string | null;
   goalTitle: string | null;
   milestoneTitle: string | null;
-  xp: number;
-  areaDailyCap: number;
+  xp: number; // what it would pay if completed on the day being planned
+  difficulty: string | null; // Missions only
   investedMinutes: number;
   blocks: { id: string; start: string; end: string }[];
 };
@@ -257,7 +258,6 @@ function TaskRow({
   playerId,
   busy,
   busyTitles,
-  showAreaCap,
 }: {
   task: PlanTask;
   today: string;
@@ -265,7 +265,6 @@ function TaskRow({
   playerId: string;
   busy: Slot[];
   busyTitles: string[];
-  showAreaCap: boolean;
 }) {
   const [planning, setPlanning] = useState(false);
   const color = areaColor(task.areaName);
@@ -288,9 +287,9 @@ function TaskRow({
           </span>
         </div>
         <p className="text-xs text-foreground/45">
-          {task.tier === "main_task" ? "Misión" : "Chore"} · +{task.xp} XP
+          {task.tier === "main_task" ? "Misión" : "Chore"}
+          {task.difficulty === "easy" ? " · Easy" : task.difficulty === "hard" ? " · Hard" : ""} · +{task.xp} XP
           {task.areaName ? ` · ${task.areaName}` : ""}
-          {showAreaCap ? ` (about ${task.areaDailyCap} XP a day)` : ""}
           {task.goalTitle ? ` · ${task.goalTitle}` : ""}
         </p>
         {task.investedMinutes > 0 && (
@@ -351,7 +350,7 @@ function FinishPlanning({
         <div className="flex items-center gap-3">
           {flash && (
             <span className="xp-flash text-xs font-semibold tabular-nums" style={{ color: "var(--accent-effort)" }}>
-              +{flash.xpAwarded} {flash.xpType === "bonus" ? "Bonus XP" : "XP"}
+              +{flash.xp} XP
             </span>
           )}
           <button
@@ -368,11 +367,7 @@ function FinishPlanning({
           </button>
         </div>
       </div>
-      {flash?.nivelUp && (
-        <p className="xp-flash text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
-          ¡Nivel up! {flash.nivelUp.nivelReached} / {flash.nivelUp.totalNiveles}
-        </p>
-      )}
+      <XpNotices result={flash} color="var(--accent-effort)" className="" />
     </div>
   );
 }
@@ -559,7 +554,6 @@ export function PlanView({
                   playerId={playerId}
                   busy={busy}
                   busyTitles={busyTitles}
-                  showAreaCap={sort === "xp"}
                 />
               ))}
             </ul>

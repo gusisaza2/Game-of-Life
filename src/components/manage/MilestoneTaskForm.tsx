@@ -7,6 +7,7 @@ import { needsDeadline } from "@/lib/deadline";
 import { DeadlineInput } from "./DeadlineInput";
 import { PrioritySelect } from "./PrioritySelect";
 import { EventLinkSelect } from "./EventLinkSelect";
+import { DifficultySelect } from "./DifficultySelect";
 
 type Area = { id: string; name: string };
 
@@ -71,22 +72,11 @@ export function MilestoneTaskForm({
             </option>
           ))}
         </select>
-
-        {tier === "habit" && (
-          <select
-            name="recurrence"
-            defaultValue="daily"
-            className="flex-1 rounded border border-foreground/20 bg-transparent px-2 py-1 text-xs"
-          >
-            <option value="daily">Daily</option>
-            <option value="weekly">Weekly</option>
-            <option value="custom">Custom</option>
-          </select>
-        )}
       </div>
 
       {needsDeadline(tier) && (
         <>
+          {tier === "main_task" && <DifficultySelect small />}
           <DeadlineInput small value={dueDate} onChange={setDueDate} />
           <PrioritySelect small />
           <EventLinkSelect small onPick={setDueDate} />

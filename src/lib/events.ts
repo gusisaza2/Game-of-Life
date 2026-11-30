@@ -2,8 +2,7 @@ import { daysBetween } from "@/lib/today";
 
 // Events happen at a set date and time (a studio session, an appointment).
 // They can't be done early, so unlike tasks they have no deadline -- just a
-// moment. Marking one "happened" awards XP like a Main Task (see
-// event-actions); events never count toward the Good Day.
+// moment. Marking one "happened" pays XP (see app/events/actions).
 
 export type EventStatus = "scheduled" | "happened" | "missed" | "cancelled";
 

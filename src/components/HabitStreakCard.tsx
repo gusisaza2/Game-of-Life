@@ -1,9 +1,11 @@
 "use client";
 
 import { HabitStreakRing } from "./HabitStreakRing";
-import { STREAK_GOAL_DAYS, nextStreakMilestoneAfter, xpForStreakMilestone } from "@/lib/habit-streak";
+import { XpNotices } from "./XpNotices";
 import { areaColor } from "@/lib/area-colors";
 import { useTaskCompletion } from "@/lib/use-task-completion";
+import { FORGED_HABIT_MILESTONE, STREAK_MILESTONES } from "@/lib/xp/constants";
+import { previousMilestone } from "@/lib/xp/streak";
 
 // The streak ring *is* the completion control — no separate checkbox row.
 // Clicking anywhere on the card toggles today's completion for this Habit,
@@ -13,9 +15,9 @@ export function HabitStreakCard({
   taskId,
   title,
   areaName,
-  currentStreak,
-  longestStreak,
-  areaDailyCeiling,
+  streak,
+  best,
+  missedLast,
   completed,
   playerId,
   today,
@@ -25,9 +27,10 @@ export function HabitStreakCard({
   taskId: string;
   title: string;
   areaName: string | undefined;
-  currentStreak: number;
-  longestStreak: number;
-  areaDailyCeiling: number;
+  streak: number;
+  best: number;
+  // The last day judged was missed: one more drops the streak.
+  missedLast: boolean;
   completed: boolean;
   playerId: string;
   today: string;
@@ -35,8 +38,7 @@ export function HabitStreakCard({
   monthlyDaysActive: number;
 }) {
   const color = areaColor(areaName).accent;
-  const next = nextStreakMilestoneAfter(currentStreak);
-  const nextXp = xpForStreakMilestone(next.multiplier, areaDailyCeiling);
+  const next = STREAK_MILESTONES.find((milestone) => milestone > streak);
   const {
     isPending,
     flash,
@@ -56,7 +58,7 @@ export function HabitStreakCard({
         className="flex w-full items-center gap-3 rounded-xl border border-foreground/20 bg-surface p-3 text-left transition-colors hover:bg-surface-hover disabled:opacity-70"
       >
         <div className="relative shrink-0">
-          <HabitStreakRing streak={currentStreak} color={color} />
+          <HabitStreakRing streak={streak} goal={next ?? streak} color={color} />
           {displayCompleted && (
             <span
               aria-hidden
@@ -67,45 +69,34 @@ export function HabitStreakCard({
             </span>
           )}
         </div>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <span
             className={`text-sm font-medium ${displayCompleted ? "text-foreground/40 line-through" : "text-foreground"}`}
           >
             {title}
           </span>
           <span className="text-xs text-foreground/50">
-            {currentStreak === 1 ? "1 day" : `${currentStreak} days`}
-            {currentStreak >= STREAK_GOAL_DAYS ? " · streak complete 🔥" : " in a row"}
-            {longestStreak > currentStreak && ` · best ${longestStreak}`}
+            {streak === 1 ? "1 day" : `${streak} days`} in a row
+            {streak >= FORGED_HABIT_MILESTONE && " · Hábito forjado 🔥"}
+            {best > streak && ` · best ${best}`}
           </span>
-          {/* Stays visible (and non-zero) even when the streak just broke —
+          {/* Stays visible (and non-zero) even when the streak just dropped —
               a missed day shouldn't feel like the whole month reset too. */}
           <span className="text-xs text-foreground/40">
             {monthlyCompleted}/{monthlyDaysActive} this month
           </span>
-          <span className="text-xs text-foreground/40">
-            +{nextXp} XP at {next.day} days
-          </span>
+          {next && <span className="text-xs text-foreground/40">next step: {next} days</span>}
+          {missedLast && !displayCompleted && (
+            <span className="text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
+              Missed yesterday. Miss today and it drops to {previousMilestone(streak)}.
+            </span>
+          )}
         </div>
         {flash && (
-          <span
-            className="xp-flash ml-auto shrink-0 text-xs font-semibold tabular-nums"
-            style={{ color: flash.xpType === "bonus" ? "var(--accent-effort)" : color }}
-          >
-            +{flash.xpAwarded} {flash.xpType === "bonus" ? "Bonus XP" : "XP"}
-          </span>
+          <span className="xp-flash ml-auto shrink-0 text-xs font-semibold tabular-nums">+{flash.xp} XP</span>
         )}
       </button>
-      {flash?.nivelUp && (
-        <p className="xp-flash px-4 text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
-          ¡Nivel up! {flash.nivelUp.nivelReached} / {flash.nivelUp.totalNiveles}
-        </p>
-      )}
-      {flash?.streakMilestone && (
-        <p className="xp-flash px-4 text-xs font-medium" style={{ color }}>
-          🔥 {flash.streakMilestone.day}-day streak! +{flash.streakMilestone.xpAwarded} XP
-        </p>
-      )}
+      <XpNotices result={flash} color={color} />
     </div>
   );
 }

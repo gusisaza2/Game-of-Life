@@ -77,6 +77,8 @@ const FULL_BACKUP_TABLES: { name: string; order: string[] }[] = [
   { name: "daily_good_days", order: ["player_id", "date"] },
   { name: "events", order: ["id"] },
   { name: "time_blocks", order: ["id"] },
+  { name: "xp_ledger", order: ["id"] },
+  { name: "xp_streaks", order: ["id"] },
 ];
 
 async function fullBackup(today: string): Promise<Response> {

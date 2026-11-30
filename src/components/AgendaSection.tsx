@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { setEventStatus } from "@/app/events/actions";
+import { XpNotices } from "@/components/XpNotices";
+import type { XpResult } from "@/lib/progress/completion";
 import { moveBlockToTomorrow, setBlockStatus } from "@/app/plan/actions";
 import { areaColor } from "@/lib/area-colors";
 import { Badge } from "@/components/Badge";
@@ -121,7 +123,7 @@ function AgendaItem({
   onDone: (id: string) => void;
 }) {
   const [isPending, startTransition] = useTransition();
-  const [result, setResult] = useState<{ xp: number; nivel: string | null } | null>(null);
+  const [result, setResult] = useState<XpResult | null>(null);
   const color = areaColor(event.areaName);
   const started = hasStarted(event, today, nowTime);
 
@@ -129,14 +131,7 @@ function AgendaItem({
     if (status === "happened") onDone(event.id);
     startTransition(async () => {
       const res = await setEventStatus(event.id, playerId, status);
-      if (status === "happened" && res) {
-        setResult({
-          xp: res.xpAwarded,
-          nivel: res.nivelUp ? `¡Nivel up! ${res.nivelUp.nivelReached} / ${res.nivelUp.totalNiveles}` : null,
-        });
-      } else {
-        setResult(null);
-      }
+      setResult(status === "happened" ? res : null);
     });
   }
 
@@ -206,11 +201,7 @@ function AgendaItem({
           )}
         </div>
       </div>
-      {result?.nivel && (
-        <p className="xp-flash px-4 text-xs font-medium" style={{ color: "var(--accent-effort)" }}>
-          {result.nivel}
-        </p>
-      )}
+      <XpNotices result={result} color={color.accent} />
     </li>
   );
 }

@@ -2,13 +2,7 @@
 
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { toggleTaskCompletion } from "@/app/actions";
-
-export type XpFlash = {
-  xpAwarded: number;
-  xpType: "growth" | "bonus";
-  nivelUp: { nivelReached: number; totalNiveles: number } | null;
-  streakMilestone: { day: number; xpAwarded: number } | null;
-};
+import type { XpResult } from "@/lib/progress/completion";
 
 // Shared completion + instant-feedback logic for anything that can toggle
 // a Task's completion today (the plain checklist row, the Habit Streak
@@ -20,14 +14,13 @@ export function useTaskCompletion(
   completed: boolean,
 ) {
   const [isPending, startTransition] = useTransition();
-  const [flash, setFlash] = useState<XpFlash | null>(null);
+  const [flash, setFlash] = useState<XpResult | null>(null);
   // Flips the checkbox/ring the instant the user clicks, instead of waiting
   // for the server round trip + page revalidation. Reverts to the real
   // `completed` prop once the transition settles, so it silently agrees
   // with the server value once revalidatePath lands -- only the plain
-  // done/not-done toggle is optimistic; XP/streak/Nivel amounts stay
-  // server-authoritative (see `flash` below), since guessing those would
-  // mean forking the ceiling/bonus/milestone math into the client.
+  // done/not-done toggle is optimistic; XP, streak and level amounts stay
+  // server-authoritative (see `flash` below).
   const [optimisticCompleted, setOptimisticCompleted] = useOptimistic(completed);
   // `isPending` (React state) doesn't flip -- and so doesn't disable the
   // input -- until after a render commits, leaving a window where two
@@ -46,7 +39,8 @@ export function useTaskCompletion(
         const result = await toggleTaskCompletion(taskId, playerId, today, completed);
         if (result) {
           setFlash(result);
-          setTimeout(() => setFlash(null), 2400);
+          // A new level stays on screen a little longer.
+          setTimeout(() => setFlash(null), result.levelUp ? 4500 : 2400);
         }
       } finally {
         inFlightRef.current = false;

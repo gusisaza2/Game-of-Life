@@ -11,6 +11,7 @@ import { getTodayDateString } from "@/lib/today";
 import { DeadlineInput } from "./DeadlineInput";
 import { PrioritySelect } from "./PrioritySelect";
 import { EventLinkSelect } from "./EventLinkSelect";
+import { DifficultySelect } from "./DifficultySelect";
 
 type Area = { id: string; name: string };
 type MilestoneOption = { id: string; label: string };
@@ -20,6 +21,7 @@ type Task = {
   tier: string;
   area_id: string;
   recurrence: string;
+  difficulty?: string;
   is_active: boolean;
   milestone_id: string | null;
   scheduled_activation_date: string | null;
@@ -72,6 +74,8 @@ export function TaskRow({
             >
               {task.title}
               {showTierBadge && <Badge>{TIER_LABELS[task.tier]}</Badge>}
+              {task.tier === "main_task" && task.difficulty === "easy" && <Badge tone="muted">Easy</Badge>}
+              {task.tier === "main_task" && task.difficulty === "hard" && <Badge tone="effort">Hard</Badge>}
               {/* Not struck through — inactive just means "planned for later,"
                   not "done" or "cancelled," and strikethrough reads as the latter. */}
               {!task.is_active && !isScheduled && <Badge tone="muted">Planned</Badge>}
@@ -197,22 +201,11 @@ export function TaskRow({
               </option>
             ))}
           </select>
-
-          {tier === "habit" && (
-            <select
-              name="recurrence"
-              defaultValue={task.recurrence}
-              className="flex-1 rounded border border-foreground/20 bg-transparent px-2 py-1 text-sm"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="custom">Custom</option>
-            </select>
-          )}
         </div>
 
         {needsDeadline(tier) && (
           <>
+            {tier === "main_task" && <DifficultySelect defaultValue={task.difficulty ?? "normal"} />}
             <DeadlineInput value={dueDate} onChange={setDueDate} allowPast />
             <PrioritySelect defaultValue={task.priority ?? 0} />
             <EventLinkSelect defaultValue={task.event_id ?? ""} onPick={setDueDate} />

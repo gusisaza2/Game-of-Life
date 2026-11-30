@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getDateString, getTodayDateString } from "@/lib/today";
 import { getAllCompletedDatesByTask } from "@/lib/habit-stats-service";
 import { statsForMonth } from "@/lib/habit-stats";
+import { refreshStreaks } from "@/lib/progress/streak-db";
 import { HabitStatsView } from "@/components/HabitStatsView";
 
 export default async function HabitStatsPage() {
@@ -22,7 +23,7 @@ export default async function HabitStatsPage() {
   const [{ data: habits }, { data: areas }] = await Promise.all([
     supabase
       .from("tasks")
-      .select("id, title, area_id, current_streak, longest_streak, activated_at")
+      .select("id, title, area_id, activated_at")
       .eq("player_id", player.id)
       .eq("tier", "habit")
       .order("title"),
@@ -31,7 +32,10 @@ export default async function HabitStatsPage() {
 
   const areaNameById = new Map((areas ?? []).map((a) => [a.id, a.name as string]));
   const taskIds = (habits ?? []).map((h) => h.id);
-  const datesByHabit = await getAllCompletedDatesByTask(player.id, taskIds);
+  const [datesByHabit, streaks] = await Promise.all([
+    getAllCompletedDatesByTask(player.id, taskIds),
+    refreshStreaks(player.id, today),
+  ]);
 
   const habitStats = (habits ?? []).map((habit) => {
     const completedDates = datesByHabit.get(habit.id) ?? [];
@@ -47,8 +51,8 @@ export default async function HabitStatsPage() {
       id: habit.id,
       title: habit.title,
       areaName: areaNameById.get(habit.area_id),
-      currentStreak: habit.current_streak,
-      longestStreak: habit.longest_streak,
+      currentStreak: streaks.habits.get(habit.id)?.state.count ?? 0,
+      longestStreak: streaks.habits.get(habit.id)?.best ?? 0,
       activatedDate,
       completedDates,
       monthly: statsForMonth(activatedDate, today, currentMonthKey, completedDates),
